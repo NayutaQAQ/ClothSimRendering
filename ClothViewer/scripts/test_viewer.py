@@ -237,6 +237,84 @@ def main():
         assert bpy.data.objects["Human"].hide_render is False
         print("MARIE_SWIM character/stockings/actions/visibility OK")
 
+    # 3c) Marie Rose bikini character (third rigmodels candidate: PRLB) + stockings + actions
+    if bpy.data.objects.get("MBikini.rig"):
+        cv.character = "MBIKINI"
+        assert cv.cloth_garment == "none", f"MBIKINI default cloth_garment={cv.cloth_garment}"
+        assert active_action_name(bpy.data.objects["MBikini.rig"]) == f"MBikini_{cv.pose}"
+        for nm in ("MBikini_Body", "MBikini_Face", "MBikini_Eyes", "MBikini_Lashes", "MBikini_Hair",
+                   "MBikini_Bikini", "MBikini_Legs_Stockings"):
+            assert bpy.data.objects[nm].hide_render is False, nm
+        assert bpy.data.objects["MBikini_Legs"].hide_render is True
+        assert bpy.data.collections["CV_MBikini"].hide_render is False
+        assert bpy.data.objects["Human"].hide_render is True
+        assert bpy.data.objects["Marie_Body"].hide_render is True
+        assert bpy.data.objects["MSwim_Body"].hide_render is True
+
+        st_b = bpy.data.objects["MBikini_Legs_Stockings"]
+        cv.preset = "BLACK_60D"
+        m0 = st_b.active_material.name
+        cv.preset = "OIL_BLACK"
+        assert st_b.active_material.name != m0, f"MBIKINI stocking preset did not change: {m0}"
+        cv.length = "KNEE"
+        refit = st_b.modifiers.get("RE_Pose_Refit")
+        assert refit is not None and refit.type == "SHRINKWRAP" and refit.offset >= 0.001
+        cv.wet = "RAIN"
+        cv.wet = "NONE"
+        cv.length = "PANTYHOSE"
+        cv.preset = "BLACK_60D"
+        for pose in ("idle", "wave", "walk", "recline", "lying"):
+            cv.pose = pose
+            assert active_action_name(bpy.data.objects["MBikini.rig"]) == f"MBikini_{pose}"
+            scene.frame_set(scene.frame_start)
+            pts = mesh_points_world(bpy.data.objects["MBikini_Body"])
+            assert np.isfinite(pts).all()
+            assert float(pts[:, 2].min()) > -0.2 and float(pts[:, 2].max()) < 2.0
+        cv.character = "MAKEHUMAN"
+        assert bpy.data.collections["CV_MBikini"].hide_render is True
+        assert bpy.data.objects["MBikini_Body"].hide_render is True
+        print("MBIKINI character/stockings/actions/visibility OK")
+
+    # 3d) Shorekeeper barefoot character (Poisson foot rebuild) + stockings + actions
+    if bpy.data.objects.get("Shore.rig"):
+        cv.character = "SHORE"
+        assert cv.cloth_garment == "none", f"SHORE default cloth_garment={cv.cloth_garment}"
+        assert active_action_name(bpy.data.objects["Shore.rig"]) == f"Shore_{cv.pose}"
+        for nm in ("Shore_Body", "Shore_FootClean", "Shore_FootNails", "Shore_Legs_Stockings"):
+            assert bpy.data.objects[nm].hide_render is False, nm
+        assert bpy.data.objects["Shore_Legs"].hide_render is True
+        assert bpy.data.collections["CV_Shore"].hide_render is False
+        assert bpy.data.objects["Human"].hide_render is True
+        assert bpy.data.objects["Marie_Body"].hide_render is True
+        assert bpy.data.objects["MBikini_Body"].hide_render is True
+
+        st_sh = bpy.data.objects["Shore_Legs_Stockings"]
+        cv.preset = "BLACK_60D"
+        m0 = st_sh.active_material.name
+        cv.preset = "WHITE_15D"
+        assert st_sh.active_material.name != m0, f"SHORE stocking preset did not change: {m0}"
+        cv.length = "THIGH"
+        refit = st_sh.modifiers.get("RE_Pose_Refit")
+        assert refit is not None and refit.type == "SHRINKWRAP" and refit.offset >= 0.001
+        cv.wet = "WADE"
+        cv.wet = "NONE"
+        cv.length = "PANTYHOSE"
+        cv.preset = "BLACK_60D"
+        assert st_sh.data.attributes.get("hoop_strain") is not None, "SHORE hoop_strain missing"
+        for pose in ("idle", "wave", "walk", "recline", "lying"):
+            cv.pose = pose
+            assert active_action_name(bpy.data.objects["Shore.rig"]) == f"Shore_{pose}"
+            scene.frame_set(scene.frame_start)
+            pts = mesh_points_world(bpy.data.objects["Shore_FootClean"])
+            assert np.isfinite(pts).all(), f"NaN barefoot positions in SHORE {pose}"
+            assert float(pts[:, 2].min()) > -0.6 and float(pts[:, 2].max()) < 1.6, \
+                f"SHORE barefoot bbox exploded in {pose}: {pts[:, 2].min()}, {pts[:, 2].max()}"
+        cv.character = "MAKEHUMAN"
+        assert bpy.data.collections["CV_Shore"].hide_render is True
+        assert bpy.data.objects["Shore_FootClean"].hide_render is True
+        assert bpy.data.objects["Human"].hide_render is False
+        print("SHORE barefoot/stockings/actions/visibility OK")
+
     # 4) Isolated delete/index test in a temporary cache dir (never touches real cache)
     tmpd = Path(tempfile.mkdtemp(prefix="cv_cloth_test_"))
     try:

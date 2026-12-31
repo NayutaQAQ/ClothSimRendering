@@ -109,3 +109,7 @@ updated: 2026-11-06
 - 用户复核旧融球版指出脚腕凹凸/脚底不平/脚趾黏连；诊断确认融球叠加场中尺度凸凹与趾缝融合，并记录 2D 投影/耳切/DP 补洞失效（面积 38–45 cm²、长边 44–95 mm）、CC 细分边界卷边、OIDN 灰模假面片、`Image.pixels` sRGB 编码误当线性顶点色等负结果。
 - 重写 `ClothViewer/scripts/barefoot_rebuild.py` 为 open3d Screened Poisson 路线：Phong 镶嵌采样（α=0.75、0.7 mm，每侧 116,759 点）→ Poisson depth=10（每侧约 21.4 万顶点，自动跨缝保留五趾）→ Taubin 12 对 + 贴缝加权拉普拉斯 40 轮 → 解析袖口贴合 → 顶点色转移（自适应重心内缩、sRGB→线性、切口 3.8 mm 窄带内点替换与 12 轮平滑）→ 原趾甲外偏 0.35 mm。
 - `run_shoesoff.py shorekeeper` 7 视角约 80 s 零报错，肤色 p99 与原始一致（`[255,235,229]`）；更新六联总览 `sheet_shorekeeper_barefoot.png` 与 4 模型对比图；新增 `records/run-20270101-02.md`，重写概念页《沿绑带预切开皮肤的裸足重建与贴图接续》；`test_viewer.py` 通过、`kb.py check` 零警告。
+
+## [2027-01-01] 04:20 +08:00 | build | 查看器接入玛丽·萝丝比基尼与守岸人泊松裸足
+- 新增 `scripts/marie_bikini_pack.py`（候选清单第三个 PRLB_bikini_29k，20 骨、比基尼防穿模、5 动作、re-silk 丝袜）与 `scripts/shorekeeper_pack.py`（泊松裸足 + MMD 权重迁移 + 清 IK + 髋部定位与 MMD 真实父链的动作重定向 + 丝袜目标 0.14 QEM 减面），共抽 `scripts/resilk_helper.py` 与 `scripts/eye_patch.py`。
+- 注册 `MBIKINI`/`SHORE` 到 `build_viewer.py`、`viewer_ui.py`、`cloth_cache.py`、`test_viewer.py`；`build_viewer.py` 重建 viewer.blend 228s 零报错；`test_viewer.py` 全通过；13 张多动作/多丝袜方案渲染核对无穿模、裸足平滑五趾分离蓝甲完整；记录负结果与修复见 `records/run-20270101-03.md`。

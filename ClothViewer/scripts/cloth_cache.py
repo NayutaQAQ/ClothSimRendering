@@ -37,13 +37,18 @@ MAKEHUMAN_TOPS = [
     ("elegant_suit", "条纹衬衫+半裙套装"),
 ]
 
-CHAR_LABELS = {"MAKEHUMAN": "默认模特", "TIFA": "蒂法", "MARIE": "玛丽·萝丝", "MARIE_SWIM": "玛丽·萝丝·泳装"}
+CHAR_LABELS = {"MAKEHUMAN": "默认模特", "TIFA": "蒂法", "MARIE": "玛丽·萝丝",
+               "MARIE_SWIM": "玛丽·萝丝·泳装", "MBIKINI": "玛丽·萝丝·比基尼", "SHORE": "守岸人"}
 
 
 def garment_choices(scene, character=None):
     char = character or getattr(scene.cv, "character", "MAKEHUMAN")
     if char == "MARIE_SWIM":
         return [("none", "泳装为紧身贴合（无垂坠布料）", "紧身泳装走蒙皮+贴合防穿模，腿部丝袜为 re-silk 单壳实时形变")]
+    if char == "MBIKINI":
+        return [("none", "比基尼为紧身贴合（无垂坠布料）", "比基尼走蒙皮+贴合防穿模，腿部丝袜为 re-silk 单壳实时形变")]
+    if char == "SHORE":
+        return [("none", "原服装走蒙皮（无布料烘焙）", "裸足由泊松曲面重建，腿部丝袜为 re-silk 单壳实时形变")]
     items = [("none", "关闭布料（纯蒙皮贴合）", "使用原蒙皮+贴合防穿模")]
     if char == "TIFA":
         items.append(("tifa_skirt", "蒂法短裙（裙摆垂坠+自碰撞）", "仅裙摆参与布料模拟，腰带与上衣保持蒙皮"))
@@ -86,6 +91,10 @@ def action_name_for(character, pose_key):
         return f"Marie_{pose_key}"
     if character == "MARIE_SWIM":
         return f"MSwim_{pose_key}"
+    if character == "MBIKINI":
+        return f"MBikini_{pose_key}"
+    if character == "SHORE":
+        return f"Shore_{pose_key}"
     return pose_key
 
 
@@ -105,6 +114,10 @@ def body_collider(character):
         return bpy.data.objects.get("Marie_Body")
     if character == "MARIE_SWIM":
         return bpy.data.objects.get("MSwim_Body")
+    if character == "MBIKINI":
+        return bpy.data.objects.get("MBikini_Body")
+    if character == "SHORE":
+        return bpy.data.objects.get("Shore_Body")
     return bpy.data.objects.get("Human")
 
 
@@ -354,7 +367,8 @@ def prepare_scene_for_bake(scene, character, garment_key, pose_key, pose_sync=No
     if pose_sync is not None:
         pose_sync(scene, pose_key)
     else:
-        arm_name = {"TIFA": "Tifa.rig", "MARIE": "Marie.rig", "MARIE_SWIM": "MSwim.rig"}.get(character, "Human.rig")
+        arm_name = {"TIFA": "Tifa.rig", "MARIE": "Marie.rig", "MARIE_SWIM": "MSwim.rig",
+                    "MBIKINI": "MBikini.rig", "SHORE": "Shore.rig"}.get(character, "Human.rig")
         arm = bpy.data.objects.get(arm_name)
         act = bpy.data.actions.get(action_name_for(character, pose_key))
         if arm is not None and act is not None:

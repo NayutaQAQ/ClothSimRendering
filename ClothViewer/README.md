@@ -35,10 +35,10 @@
 - `cloth_cache/`：「人物×服装×动作」布料点缓存目录（`*.pc2` 与 `index.json`，运行时生成/预烘焙）。
 - `assets/`：选用的服装/发型原始文件与 `CREDITS.md`（CC0 与 CC-BY 资产均列明来源与作者）。
 - `characters_local/`：本地合法来源人物包（内容被 `.gitignore` 忽略，不提交/不分享）。
-- `characters_disputed/`：有版权/授权争议的本地人物包（蒂法、玛丽·萝丝，仅本地学习，不提交/不分享；各自子目录有 `SOURCE.md` 与 `manifest.json`）。
+- `characters_disputed/`：有版权/授权争议的本地人物包（蒂法、玛丽·萝丝及其泳装/比基尼变体、守岸人，仅本地学习，不提交/不分享；各自子目录有 `SOURCE.md` 与 `manifest.json`）。
 - `validation/`：NeDO / 传统 Cloth 小规模验证脚本与结果（`out/validation_report.json`、`out/validation_sheet.png`）。
 - `CHARACTER_PACKS.md`：人物包目录规范、manifest 字段说明与布料缓存规范。
-- `scripts/`：`build_base.py`（重建基础场景）、`build_viewer.py`（组装 viewer.blend）、`viewer_ui.py`（面板与操作符）、`cloth_backends.py`（NeDO/传统 Cloth 求解与统一 `.pc2` 导出、预滚动过渡）、`cloth_cache.py`（按人物×服装×动作的缓存索引/应用/烘焙编排）、`tifa_pack.py`（蒂法适配器与裙摆拆分）、`marie_pack.py`（玛丽·萝丝适配器与跨源合并）、`pose_lib.py`（世界空间摆姿 + 微动循环）、`cv_props.py`（躺椅/垫子）、`asset_lib.py`/`catalog.py`（资产导入、自动贴合与绑定）、`test_viewer.py`（无头功能测试）、`anime_look.py`（二次元 MMD 材质重建）、`barefoot_rebuild.py`（脱鞋后皮肤片裸足重构，依赖 open3d）。
+- `scripts/`：`build_base.py`（重建基础场景）、`build_viewer.py`（组装 viewer.blend）、`viewer_ui.py`（面板与操作符）、`cloth_backends.py`（NeDO/传统 Cloth 求解与统一 `.pc2` 导出、预滚动过渡）、`cloth_cache.py`（按人物×服装×动作的缓存索引/应用/烘焙编排）、`tifa_pack.py`（蒂法适配器与裙摆拆分）、`marie_pack.py`（玛丽·萝丝适配器与跨源合并）、`pose_lib.py`（世界空间摆姿 + 微动循环）、`cv_props.py`（躺椅/垫子）、`asset_lib.py`/`catalog.py`（资产导入、自动贴合与绑定）、`test_viewer.py`（无头功能测试）、`anime_look.py`（二次元 MMD 材质重建）、`eye_patch.py`（MMD 共面眼层前移与凉鞋岛隐藏）、`barefoot_rebuild.py`（脱鞋后皮肤片裸足重构，依赖 open3d）、`resilk_helper.py`（re-silk 丝袜壳通用生成）、`marie_bikini_pack.py`（玛丽·萝丝比基尼人物包）、`shorekeeper_pack.py`（守岸人裸足人物包）。
 - `renders/`：面板「渲染当前视角」的输出。
 
 ## 重建（可选）
@@ -128,3 +128,11 @@ $bl = 'D:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
 - 鸣潮系模型眼白/虹膜/高光共面叠层处理经验：不能隐藏眼白背板（会露肤色发粉），而是把虹膜层与高光层提取独立物体并朝镜头前移 1.4–2.2 mm；长离头发同理前移发丝与高光层并隐藏原位高光层。
 - `scripts/barefoot_rebuild.py`：针对凉鞋把皮肤切成多片、脱鞋后留窄条镂空与绑带压痕的情况，提供自包含裸足表面重建：收集脚皮 5 岛 + 小腿低位皮的 `腿` 材质皮肤面 → Phong 镶嵌采样带平滑法线的定向点云 → open3d Screened Poisson 曲面重建（每侧约 21 万顶点，自动桥接全部绑带缝并保留五个独立脚趾）→ 轻度 Taubin + 贴缝加权拉普拉斯整平（消除残留浅沟）→ 解析小腿截面 `r(θ,z)` 袖口贴合与原腿平齐切分 → 顶点色转移（重心 UV 向三角形内部收缩避开切线 AO 暗边、sRGB→线性、贴缝带用最近干净内点肤色替换并平滑）→ 原 12 个趾甲岛沿新表面法线外偏 0.35 mm 贴合。依赖 `open3d`（`pip install open3d`，脚本会自动搜索系统 Python site-packages 并导入）。输出为静态姿态网格，仅供本地静态离线渲染。完整参数、负结果与运行数据见知识库 `records/run-20270101-02.md`（旧融球版见 `records/run-20270101-01.md`）。
 - 使用约定：所有 Blender/Cycles 渲染子进程建议以 Windows `BELOW_NORMAL_PRIORITY_CLASS`（`0x00004000`）启动，避免抢占桌面；下载的 MMD 模型与本地渲染产物放在 `characters_disputed/` 或 `_work/`，已被 `.gitignore` 排除，不提交不分享。
+
+## 本地人物包接入：玛丽·萝丝比基尼与守岸人裸足（动作 + 丝袜方案）
+
+面板「人物」新增两项，均支持 5 个动作（站立待机 / 挥手 / 走路 / 半躺翘二郎腿 / 躺着抬腿露脚底）与全部丝袜预设（黑丝/白丝/肉丝/渔网/珠光/马油）、袜长（连裤袜/过膝/及膝）、湿润效果与腿部张力滑块。
+
+- `MBIKINI`「玛丽·萝丝·比基尼」：`scripts/marie_bikini_pack.py`，来源为候选清单 `_work/inspect_marie_candidates.py` 的第三个模型 `PRLB_bikini_29k`（`src_PRLBFSXW0J8U9IR4XWQ1AJQII`，自带白色比基尼、长直双马尾、虹膜与带 alpha 睫毛）。复用 `marie_pack` 的 20 骨标准骨架与 `raw_to_blender` 坐标变换，补封颈/脚底/指尖开口，比基尼做 3.5 mm 外扩 + `OUTSIDE_SURFACE` 2.5 mm 防穿模；`MBikini_Legs_Stockings` 由通用 `scripts/resilk_helper.py` 生成，丝袜壳离腿面 1.5 mm。
+- `SHORE`「守岸人·裸足」：`scripts/shorekeeper_pack.py` + `characters_disputed/anime_packs/shorekeeper/`（含 `SOURCE.md`、`manifest.json`、`hide_sandals_clean.json`）。导入 PMX → `anime_look` 材质重建 → `eye_patch` 眼层与凉鞋岛处理 → `barefoot_rebuild` 泊松裸足重建（保留 42.9 万顶点高精度裸足与蓝紫趾甲）→ 从原 MMD 顶点组按最近点迁移蒙皮权重到主体、裸足、趾甲与眼层 → 清除 IK 约束后以「旋转增量 + 髋部中心定位 + MMD 实际父链累计」把 MakeHuman 5 动作重定向到 20 根核心 MMD 骨（腿部映射实际带权重的 `足D/ひざD/足首D/足先EX` 链，躯干根映射到 `センター`）→ 用裁切并 QEM 减面到 4.3 万顶点的腿+裸足目标网格生成 `Shore_Legs_Stockings`（减面仅用于丝袜贴合目标，可见裸足不减面，整包构建约 85 s）。
+- 两个人物包默认 `cloth_garment = none`（紧身服装走蒙皮 + 贴合防穿模，无布料烘焙缓存），机位按守岸人身高 1.674 m 单独校准（`SHORE_CAMS`）。依赖 `open3d`（泊松裸足）和 re-silk-addon（丝袜）；泛型丝袜壳生成已抽出到 `scripts/resilk_helper.py`。

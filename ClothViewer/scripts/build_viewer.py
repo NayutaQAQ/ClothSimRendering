@@ -13,6 +13,8 @@ import pose_lib as pl  # noqa: E402
 import tifa_pack  # noqa: E402
 import marie_pack  # noqa: E402
 import marie_swim_pack  # noqa: E402
+import marie_bikini_pack  # noqa: E402
+import shorekeeper_pack  # noqa: E402
 
 WORK = ROOT / "ClothViewer" / "_work"
 OUT = ROOT / "ClothViewer" / "viewer.blend"
@@ -122,6 +124,38 @@ def main():
             import traceback
             traceback.print_exc()
             print("MSWIM PACK FAILED:", e)
+
+    # 4e) local Marie Rose bikini pack (PRLB third candidate) + stockings + actions
+    if (marie_bikini_pack.PR_DIR / "model.obj").exists():
+        try:
+            mbik = marie_bikini_pack.build_mbikini_into_scene(arm, hide_initial=True)
+            barm = mbik["arm"]
+            if barm.animation_data is None:
+                barm.animation_data_create()
+            barm.animation_data.action = bpy.data.actions.get("MBikini_idle")
+            if bpy.data.actions.get("MBikini_idle") and getattr(bpy.data.actions["MBikini_idle"], "slots", None):
+                barm.animation_data.action_slot = bpy.data.actions["MBikini_idle"].slots[0]
+            print("MBIKINI", barm.name, "actions", list(mbik["actions"].keys()), "objects", len(mbik["objects"]))
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            print("MBIKINI PACK FAILED:", e)
+
+    # 4f) local Shorekeeper bare-foot pack (Poisson rebuild) + stockings + actions
+    if shorekeeper_pack.PMX_PATH.exists() and shorekeeper_pack.HIDE_SPEC.exists():
+        try:
+            shore = shorekeeper_pack.build_shore_into_scene(arm, hide_initial=True)
+            sarm = shore["arm"]
+            if sarm.animation_data is None:
+                sarm.animation_data_create()
+            sarm.animation_data.action = bpy.data.actions.get("Shore_idle")
+            if bpy.data.actions.get("Shore_idle") and getattr(bpy.data.actions["Shore_idle"], "slots", None):
+                sarm.animation_data.action_slot = bpy.data.actions["Shore_idle"].slots[0]
+            print("SHORE", sarm.name, "actions", list(shore["actions"].keys()), "objects", len(shore["objects"]))
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            print("SHORE PACK FAILED:", e)
 
     # restore idle pose for the saved scene
     idle = bpy.data.actions.get("idle")
