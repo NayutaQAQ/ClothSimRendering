@@ -36,18 +36,18 @@ updated: 2026-11-06
 
 ## 最近日志
 
-## [2026-12-31] 13:38 +08:00 | build | 布料烘焙缓存面板、蒂法裙摆垂坠自碰撞与玛丽·萝丝接入
-- 面板新增「布料烘焙与缓存（人物×服装×动作）」卡片：烘焙当前组合（命中秒开/未烘焙现场 NeDO 优先+回退）、强制重烘、启用缓存开关、删缓存；缓存以标准 `.pc2` 落盘 `ClothViewer/cloth_cache/` 并在切人物/动作时自动套用。
-- 裙摆采用外轮廓包络 72×18 规则四边网格、刚性主骨同序 `DIRECT_TARGET` 固定、纯蒙皮起点原位沉降 24 帧、自碰撞 DAT 开而 `JointBodyDAT` 关、75 s NeDO 时间预算熔断、双后端公平指标选优并公开 `quality_gate_passed`。
-- 蒂法裙摆 5 动作全 NeDO 烘焙（4 个满分过门，`recline` 入体 603→50 自相交 210 对如实标未全过）；玛丽·萝丝两套 rigmodels 预览 OBJ 配准合并，20 骨 `Marie.rig`、re-silk 丝袜 `Marie_Legs_Stockings`、5 动作方向误差 0.0° 接入第三人物，另有 5 组裙摆缓存。
-- `test_viewer.py`、面板按钮操作符矩阵测试与 `validation/test_fallback.py` 全部通过；细节见 `records/run-20261231-01.md`。
-
 ## [2026-12-31] 13:58 +08:00 | governance | 同步改造知识库与模版：自助提预算、详实运行记录与外部 raw 哈希策略
 - 同时修改 `compileKnowledge-ClothSimRendering` 与 `D:\code\compileKnowledge-模版`（两库 `kb.py`、`kb_lib.py`、`AGENTS.md`、`SCHEMA.md`、`workflow.md`、`_templates/record.md` 同步一致）。
 - `kb_lib.py`：默认预算提高（`records` 3000→8000，`concepts` 5000→7000，`log.md` 8000→12000 等），`page_budget` 支持 `int` 或数字字符串 `token_budget`；超预算保持警告不阻断。
 - `kb.py`：新增 `budget` 子命令（查询/设置 `token_budget` 与 `budget_reason`/`--reset`）；新增错误校验（`token_budget` 非正整数、`SCHEMA.md` 预算表与 `kb_lib.py` 常量不一致）与警告（运行记录残留模板占位句、预算超限附提预算提示），警告打印上限 30→100；新增 `manifests/raw_distribution_policy.txt` 可选策略（`absent_raw_is_warning` 外部未分发文件缺失仅警告、`verify_existing_raw_sha1` 本地存在文件强制 SHA1 比对，实测篡改文件会被拦截报错、缺失文件给警告、恢复后 0 警告）。
 - `AGENTS.md` / `workflow.md` / `SCHEMA.md`：区分「知识页纯净性（不写过程）」与「运行记录详实原则（`records/` 详写过程与负结果）」，写明自助提预算与修改检查脚本的授权和完整性底线；修复了 `SCHEMA.md` 旧预算表（1500/2500）与代码常量（3000/5000）不一致的历史漂移。
 - 修复前一条 `log.md` 因 PowerShell 双引号内反引号转义产生的回车/制表符控制字符损坏，改用文件脚本写入保证内容纯净。
+
+## [2026-12-31] 13:53 +08:00 | governance+release | 知识库与模版治理改造、详实复盘与 GitHub 建仓推送
+- 同步修改项目知识库与 `D:\code\compileKnowledge-模版` 的 `kb.py`、`kb_lib.py`、`AGENTS.md`、`SCHEMA.md`、`workflow.md` 与记录模板：提高默认预算（`records` 8000、`concepts` 7000 等），新增 `kb.py budget` 命令与 `budget_reason`、`SCHEMA` 预算表一致性错误检查、`token_budget` 正整数错误检查、记录占位句警告、`raw_distribution_policy.txt`（外部未分发 raw 缺失仅警告 + 本地存在文件强制 SHA1 校验）。
+- 规则新增「运行记录详实原则」（`records/` 详写过程/参数/失败因果）与「Token 预算与检查脚本调整权限」（可自助提预算、必要改检查脚本但绝不可删完整性校验，改动须记日志）。
+- `run-20261231-01` 用新预算命令提至 `token_budget: 30000` 后扩写为约 2.44 万估算 token 的详实工程复盘；修复 `log.md` 历史反引号转义控制字符损坏。
+- 新建公开 GitHub 仓库 `https://github.com/NayutaQAQ/ClothSimRendering`（`main` 分支），`.gitignore` 排除版权模型、`.blend`、缓存、外部 PDF 与构建产物；首提交 `aceff6a9` 推送成功并经 GitHub API 远端目录树核验零违规；详见 `records/run-20261231-02.md`。
 <!-- kb:auto:end -->
 
 ## 查询深度

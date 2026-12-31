@@ -25,6 +25,12 @@ updated: 2026-12-31
 
 - 「人物×服装×动作」布料烘焙按钮与磁盘缓存（`ClothViewer/cloth_cache/` 标准 `.pc2` + `index.json`）接入面板；蒂法裙摆 5 动作全部由 NeDO 真实垂坠与自碰撞烘焙（4 个满分过门，`recline` 入体 603→50、自相交 210 对如实标未全过门）；玛丽·萝丝接入第三人物并预烘焙 5 动作裙摆缓存；默认模特亦示范了 `shift_dress` 缓存。全量回归与按钮操作符测试通过，见 [run-20261231-01](run-20261231-01.md)。
 
+## 知识库治理改造与 GitHub 发布（2026-12-31）
+
+- 同步改造了项目知识库与模版库（`D:\code\compileKnowledge-模版`）：提高默认 token 预算、新增 `kb.py budget` 自助预算工具与 `budget_reason`、`SCHEMA` 预算表一致性自动检查、运行记录详实原则与脚本修改权限规则、外部 raw 分发策略与 SHA1 强制校验；两库 `kb.py check` 均 0 错误 0 警告。见 [run-20261231-02](run-20261231-02.md)。
+- 将 [run-20261231-01](run-20261231-01.md) 扩写为约 2.44 万估算 token 的完整工作过程与经验教训记录（`token_budget=30000`，由新工具自助设置）。
+- 为项目代码与文档建立公开 GitHub 仓库 `https://github.com/NayutaQAQ/ClothSimRendering` 并推送 `main`（`.gitignore` 严格隔离本地版权模型、`.blend`、缓存与外部 PDF，远端树 API 核验零违规）。
+
 ## 下一步
 
 - 降低躺/半躺裙摆自折叠重叠与局部张力（尤其传统 Cloth 回退自相交）；研究软装碰撞代理参数。
