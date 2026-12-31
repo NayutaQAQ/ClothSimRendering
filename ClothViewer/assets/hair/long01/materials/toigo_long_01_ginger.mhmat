@@ -1,0 +1,22 @@
+# MakeHuman2 Material definition for long01 ginger
+name long01 ginger
+description long01 ginger material
+
+ambientColor 1.0 1.0 1.0
+diffuseColor 1.0 1.0 1.0
+specularColor 0.0 0.0 0.0
+emissiveColor 0.0 0.0 0.0
+metallicFactor 0.0
+roughnessFactor 0.8
+
+transparent False
+alphaToCoverage False
+backfaceCull False
+
+diffuseTexture long01_diffuse_ginger.png
+aomapIntensity 1.6
+
+
+shader pbr
+
+

@@ -1,0 +1,85 @@
+# 人物包规范（Character Pack）
+
+ClothViewer 用「人物包」管理不同角色。所有人物包只放在本地，目录内容被根目录 `.gitignore` 忽略。
+
+## 目录分类
+
+| 目录 | 放什么 | 共享/提交 |
+|---|---|---|
+| `characters_local/` | 合法来源：自制、CC0/CC-BY、明确允许个人使用的模型 | 不提交、不分享 |
+| `characters_disputed/` | 有版权/授权争议：受版权保护角色的同人模型、游戏提取模型等 | **仅本地学习，不提交、不分享、不商用** |
+| `assets/` | 可随应用分发的 CC0 / CC-BY 资产（含署名文件） | 可随应用分发 |
+
+## 最小结构
+
+```text
+characters_<category>/<character_id>/
+  manifest.json          # 必需
+  SOURCE.md              # 强烈建议：来源 URL、作者、许可、争议说明
+  source_highres.blend   # 或 model.glb / model.fbx + textures/
+  cloth_cache/           # 可选：按服装/动作烘焙的布料缓存
+  thumb.png              # 可选
+```
+
+## manifest.json 字段
+
+```json
+{
+  "schema": "clothviewer.character_pack.v1",
+  "id": "tifa_blenderkit",
+  "display_name": "蒂法·洛克哈特（Tifa Lockhart）",
+  "category": "disputed",
+  "source": "BlenderKit free asset by VR Avatars",
+  "source_url": "https://...",
+  "license_note": "本地学习，不再分发",
+  "model_file": "source_highres.blend",
+  "height_m": 1.50,
+  "forward_axis": "-Y",
+  "rig": {
+    "armature": "Tifa.rig",
+    "type": "canonical_humanoid_20_bones",
+    "bone_map": {
+      "root": "hips", "spine_01": "spine", "spine_02": "chest", "spine_03": "upper_chest",
+      "neck_01": "neck", "head": "head",
+      "upperarm_l": "upperarm_l", "lowerarm_l": "lowerarm_l", "hand_l": "hand_l",
+      "upperarm_r": "upperarm_r", "lowerarm_r": "lowerarm_r", "hand_r": "hand_r",
+      "thigh_l": "thigh_l", "calf_l": "calf_l", "foot_l": "foot_l", "ball_l": "toe_l",
+      "thigh_r": "thigh_r", "calf_r": "calf_r", "foot_r": "foot_r", "ball_r": "toe_r"
+    }
+  },
+  "body_mesh": "Tifa_Body",
+  "legs_mesh": "Tifa_Legs",
+  "stockings_object": "Tifa_Legs_Stockings",
+  "outfit_meshes": ["Tifa_SkirtTop", "Tifa_Boots"],
+  "hair_meshes": ["Tifa_Hair"],
+  "actions": {"idle": "Tifa_idle", "wave": "Tifa_wave", "walk": "Tifa_walk", "recline": "Tifa_recline", "lying": "Tifa_lying"},
+  "cameras": {"full": [[0.0, -3.30, 0.92], [0.0, 0.0, 0.79], 70.0]}
+}
+```
+
+## 当前已接入
+
+- `characters_disputed/tifa_blenderkit/`：蒂法·洛克哈特（BlenderKit 免费同人模型，VR Avatars 制作；适配器 `scripts/tifa_pack.py`）。
+  - 原始 1268 骨 Rigify+MMD 混合骨架重映射为 20 骨标准人形骨架 `Tifa.rig`；
+  - 重新生成 re-silk-addon 丝袜 `Tifa_Legs_Stockings`；
+  - 5 个 MakeHuman 动作通过方向匹配重定向为 `Tifa_idle / Tifa_wave / Tifa_walk / Tifa_recline / Tifa_lying`；
+  - 材质替换为 Cycles 友好的图集 Principled 材质；裙摆拆分为独立 `Tifa_Skirt`（腰带与上衣留在 `Tifa_SkirtTop`）。`Tifa_Skirt` 采用按原裙摆外轮廓包络重建的 `72×18` 规则四边环裙（保留原图集 UV 与材质、顶边 2.2 cm `Support` 固定带），避免源模型 0.9 mm 预置紧褶叠层导致的自碰撞互缠。
+- `characters_disputed/marie_rose_rigmodels/`：玛丽·萝丝（rigmodels 公开预览 OBJ，DOA5 移植；适配器 `scripts/marie_pack.py`）。
+  - 两套 OBJ 通过同拓扑脸部相似配准（`s=1.033253`, `t=(0.057664, 0.025433, 0)`）合并：完整素体/脸/双马尾来自 `PRLBFSXW0J8U9IR4XWQ1AJQII`，白衬衫/红格百褶裙/鞋靴/袖套来自 `WZ50DMJFBH9L0UVLVF0V73VH5`；
+  - 源 OBJ 无骨骼权重，按实测关节位置建 20 骨 `Marie.rig`，用空间胶囊距离权重 + 网格扩散绑定；
+  - 重新生成丝袜 `Marie_Legs_Stockings`（原配紧身袜壳不叠加，避免双壳 z-fighting）；鞋靴 `Marie_Shoes` 保留；
+  - 动作 `Marie_idle / Marie_wave / Marie_walk / Marie_recline / Marie_lying`；红格裙 `Marie_Skirt` 同样采用外轮廓包络 `72×18` 规则四边环裙（保留红格裙材质与图集 UV、顶边 1.8 cm `Support`），接入布料缓存面板（`marie_skirt`）。
+
+## 布料烘焙缓存（「人物 × 服装 × 动作」）
+
+- 管理入口：`scripts/cloth_cache.py`（`bake_current`、`apply_cloth_cache`、`ensure_pin_group`、`garment_choices`、`status_lines`）。
+- 后端求解：`scripts/cloth_backends.py` 的 `bake_to_pc2()`（NeDO 优先 + 预滚动过渡/沉降 + 质量门；失败自动回退传统 Blender Cloth，并统一导出为 POINTCACHE2 `.pc2`）。
+- 落盘位置：`ClothViewer/cloth_cache/index.json` 记录逻辑键 `<CHAR>|<garment>|<pose>`（如 `TIFA|tifa_skirt|recline`、`MARIE|marie_skirt|idle`、`MAKEHUMAN|shift_dress|walk`）与后端、耗时、纯蒙斯基线指标、烘焙后指标、参数签名；点缓存文件为同目录 `<char>__<garment>__<pose>__<sig10>.pc2`。
+- 回放：通过 `MESH_CACHE`（`CV_ClothCache`，`OVERWRITE` / `SCENE`）回放；启用缓存期间自动静音同一衣物上的 Armature / Shrinkwrap 等非缓存修改器，关闭或删除缓存时自动恢复原修改器开关，回到纯蒙皮状态。`.pc2` 与 `index.json` 在 `.gitignore` 中忽略，仅保留在本地。
+
+## 新增人物（流程）
+
+1. 把模型放入 `characters_local/` 或 `characters_disputed/`，写 `SOURCE.md` 与符合 v1 字段的 `manifest.json`；
+2. 参照 `scripts/tifa_pack.py`（有源骨骼权重的 `.blend` 模型）或 `scripts/marie_pack.py`（无权重 OBJ、需跨源配准合并的模型）实现专用适配器：单位/朝向归一化 → 网格清洗与拆分 → 20 骨骨架与蒙皮 → 裸腿提取 + re-silk 丝袜生成 → 动作重定向 → 人物包 manifest；
+3. 在 `scripts/cloth_cache.py` 注册该角色的 `garment_choices` / `garment_object` / `body_collider` / `ensure_pin_group` / `sim_settings_for`，并在 `scripts/viewer_ui.py` 与 `scripts/build_viewer.py` 注册人物枚举、集合显隐与动作前缀。
+4. 独立验证脚本可继续使用 `scripts/cloth_backends.bake_with_fallback()`（保留兼容 `validation/test_fallback.py`）。

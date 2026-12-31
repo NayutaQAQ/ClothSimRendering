@@ -1,0 +1,9 @@
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/.vs/
+*.sln
+/ArtSource/_generated/
+/import-output.log
+__pycache__/

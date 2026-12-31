@@ -1,0 +1,22 @@
+# MakeHuman2 Material definition for long01 fuchsia
+name long01 fuchsia
+description long01 fuchsia material
+
+ambientColor 1.0 1.0 1.0
+diffuseColor 1.0 1.0 1.0
+specularColor 0.0 0.0 0.0
+emissiveColor 0.0 0.0 0.0
+metallicFactor 0.0
+roughnessFactor 0.8
+
+transparent False
+alphaToCoverage False
+backfaceCull False
+
+diffuseTexture long01_diffuse_fuchsia.png
+aomapIntensity 1.6
+
+
+shader pbr
+
+

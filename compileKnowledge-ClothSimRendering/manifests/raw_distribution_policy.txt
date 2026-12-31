@@ -1,0 +1,3 @@
+# 外部论文 PDF 因版权与体积不随仓库分发：本地存在时严格校验 SHA1，缺失时仅警告
+absent_raw_is_warning
+verify_existing_raw_sha1

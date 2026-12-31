@@ -1,0 +1,53 @@
+# Local-only character packs (never enter repository or be shared)
+ClothViewer/characters_local/*
+!ClothViewer/characters_local/README.md
+ClothViewer/characters_disputed/*
+!ClothViewer/characters_disputed/README.md
+
+# Blender scene files & simulation caches (viewer.blend packs local model data and is large)
+*.blend
+*.blend1
+*.blend2
+*.pc2
+*.abc
+ClothViewer/cloth_cache/
+
+# Portable Blender runtime (download Blender 5.3.1 portable separately)
+ClothViewer/BlenderPortable/
+
+# Working files, renders, validation outputs & runtime caches
+ClothViewer/_work/
+ClothViewer/renders/
+ClothViewer/validation/out/
+BlenderLab/out/
+
+# Unreal Engine prototype build intermediates & binary assets (keep C++/Tools/Config source)
+ClothLab/Intermediate/
+ClothLab/Binaries/
+ClothLab/Saved/
+ClothLab/DerivedDataCache/
+ClothLab/Evidence/
+ClothLab/Content/
+ClothLab/ArtSource/_generated/
+*.uasset
+*.umap
+*.dll
+*.exe
+*.pdb
+
+# Cloned third-party reference repositories (keep curated index only)
+refs/*
+!refs/README.md
+
+# Knowledge base external raw PDFs/papers (copyright & size limits; tracked via manifests)
+compileKnowledge-ClothSimRendering/raw/
+
+# Misc caches, logs and IDE files
+__pycache__/
+*.py[cod]
+*.log
+.screenshots/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

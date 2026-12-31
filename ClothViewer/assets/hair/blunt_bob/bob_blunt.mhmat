@@ -1,0 +1,21 @@
+# MakeHuman Material definition
+
+name strawberryblondhairMaterial
+
+// Color shading attributes
+diffuseColor  0.64 0.64 0.64
+specularColor  0.2 0.2 0.2
+shininess 0.01961
+opacity 0
+
+// Textures and properties
+normalmapTexture BakedHairNORMAL.png
+specularmapTexture BakedHair_spec.png
+diffuseTexture StrawberryBlondHair.png
+
+// Shader programme
+
+// Configure built-in shader defines
+
+shader shaders/glsl/pbr
+shaderConfig normal True

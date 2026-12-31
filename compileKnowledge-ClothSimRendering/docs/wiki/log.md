@@ -1,0 +1,95 @@
+---
+title: Wiki Log
+page_type: meta
+status: current
+created: 2026-04-07
+updated: 2026-11-06
+---
+
+# Wiki Log
+
+> 追加式日志：新条目写在文件末尾，最新内容在最后。
+
+## [2026-04-07] bootstrap | universal compile-knowledge project
+- Created a multi-agent wiki-first project scaffold
+- Added cross-agent config files for Codex, Claude, Cursor, and Windsurf
+- Initialized the raw/wiki/manifest/script layers for a reusable compile-first workflow
+
+## [2026-04-07] optimize | token-efficient workflow and delta tracking
+- Added `session-brief.md` generation to reduce session start context cost
+- Added `quick / standard / deep` query depth rules across agent config files
+- Added `compile_state.csv` plus hash-based delta scripts for incremental rebuild decisions
+
+## [2026-04-07] compile | llm wiki pattern
+- Added the original LLM Wiki pattern article as a raw source
+- Registered it in `raw_sources.csv`
+- Compiled a dedicated concept page summarizing the pattern and its boundaries
+
+## [2026-05-07] cleanup | generic initialization reset
+- Removed four unrelated raw sources from `raw/knowledge-architecture/`
+- Deleted their derived feature pages and cleared the corresponding manifest/index references
+- Reset status and source-tracking pages so the system now starts from a minimal generic baseline
+
+## [2026-11-06] refactor | 模板结构收敛
+- 页面类型与目录一一对应：domain / concept / paper / synthesis / strategy / record / operation / meta
+- 新增 `evidence_level`、`sources`、`aliases`、`local_evidence` 等受控字段
+- 建立 `_templates/` 五个骨架，支持 `kb.py new` 生成页面
+- 8 个脚本合并为 `kb.py`，新增 `check / refresh / delta / new` 子命令
+- 修复中文 token 估算，预算检查不再失效
+- 六份 agent 规则收敛为一份权威规则加五份指针
+- 删除 `features/`、`ideas/`、`sources-and-data.md`、`docs/wiki/README.md`
+
+## [2026-11-06] fix | session-brief 最近日志取最新条目
+- `recent_log_entries` 改为按条目日期排序，不再依赖日志文件顺序
+- `log.md` 恢复追加式排列，最新条目放在末尾
+
+## [2026-11-14] optimize | 知识页纯净性规则
+- AGENTS 增加“知识页纯净性”：禁止工作过程、防御性套话和空节填充
+- SCHEMA 增加写作约束，明确知识页的“下一步”只写研究缺口
+- workflow 写回规则补“压缩不是搬运”和三类删减内容
+- 模板去掉“暂无”等诱导填充
+
+## [2026-12-28] research | 实时服装与丝袜外观
+- 建立领域地图、论文卡和材料／模拟综合路线，登记论文及官方资料。
+
+## [2026-12-28] 19:53 +08:00 | UE 布料棚景首轮实测
+- 登记 MakeHuman 模型、皮肤贴图和两篇针织力学／光学论文；为最终基准建立独立运行记录。
+- 记录两次废弃的资产试跑，保留最终三档分辨率、十张画质原图与逐帧数据的入口。
+
+## [2026-12-29] 19:26 +08:00 | research | Blender 基座与丝袜专项调研
+- 转向 Blender 5.3 + Python 基座，UE 路线综合归档为历史基线。
+- 新增丝袜光学、湿润织物、针织纱线级外观、Blender 求解器四张概念页与 5 篇论文卡。
+- 克隆 9 个参考项目到 `refs/`，登记 19 个新来源，输出参考项目评估综合与策略页。
+
+## [2026-12-29] 21:28 +08:00 | run | re-silk-addon × human.glb 首轮实测
+- 在 Blender 5.3.1 安装并启用 re-silk-addon，`BlenderLab/` 跑通腿部副本套丝袜与 Cycles 渲染，出六组预设/湿润对照。
+- 记录整身网格套用覆盖到脸、CC0 贴图 UV 错位、灯光过曝、walk 动作肩部塌陷与脚部脱离等问题及解法。
+- 第二轮优化：修复脚踝断层（移除紧身服壳与手部残留、脚尖加固设 0）；新增腿部粗细张力场 `RE_HoopTension`，大腿更透、小腿脚踝更实。
+
+## [2026-12-30] 19:07 +08:00 | app | ClothViewer 双击应用首版
+- 打包便携 Blender 5.3.1（内置 re-silk-addon）+ `viewer.blend`（贴图全打包、内嵌面板脚本）+ 双击启动器。
+- 新增半躺翘二郎腿、躺着抬腿露脚底两个静态+微动循环动作与躺椅/垫子道具；接入 MakeHuman-2 CC0 上衣 5 件、发型 4 款。
+- 面板支持 9 种丝袜预设、袜长、湿润、腿部张力滑杆、动作/发型/上衣切换、13 个机位、转台与一键渲染；GUI 启动与无头功能测试通过。
+
+## [2026-12-30] 20:21 +08:00 | fix | ClothViewer 姿势/服装/资源修正
+- 半躺翘二郎腿：右腿抬高跨过左膝（72 帧左右腿零重叠），手臂改放坐垫上（消除约 8000 个手臂/手部顶点陷入躺椅）；躺姿整体前移 0.5 m，垫/头/枕距墙 0.25–0.48 m。
+- 删除 `lace_top`/`ruffle_top`，新增 6 件 MakeHuman CC-BY 浅色上衣（一字肩/系带衬衫/细吊带/罗纹背心/V 领/无袖衬衫）；自动贴合管线（权重扩散 + 静止推离 + 后置 `OUTSIDE_SURFACE` Shrinkwrap）使 9 件上衣关键帧穿入 0–1 点（≤2 mm）。
+- 新增概念页《服装贴合、姿态防穿模与跨模型复用》，记录通用解法、丝袜跨模型复用边界、VRoid/MPFB2/动漫目标与版权角色风险。
+
+## [2026-12-30] 21:32 +08:00 | build | NeDO 布料验证、人物包目录与蒂法接入
+- 便携 Blender 安装 `nedo_sim` 1.7.0；NeDO 小规模裙装验证 24 帧 6.9 s、0 人体穿入、最多 7 对自相交；传统 Cloth 回退 0.44 s、1 点 2.2 mm 穿入、9 对自相交；强制 NeDO 不可用/异常时自动回退验证通过。
+- 建立 `characters_local/` 与 `characters_disputed/` 本地人物目录、`.gitignore`、`CHARACTER_PACKS.md`；接入 BlenderKit 免费蒂法模型：1268 骨混合骨架重映射为 20 骨标准人形，生成 4148 顶点丝袜，重定向 5 个动作，Cycles 图集材质修复白模/面部遮罩。
+- viewer 面板新增「人物」切换（默认模特/蒂法），丝袜预设/袜长/湿润/张力/动作/机位继续可用；`test_viewer.py` 与 `test_fallback.py` 通过。
+
+## [2026-12-31] 13:38 +08:00 | build | 布料烘焙缓存面板、蒂法裙摆垂坠自碰撞与玛丽·萝丝接入
+- 面板新增「布料烘焙与缓存（人物×服装×动作）」卡片：烘焙当前组合（命中秒开/未烘焙现场 NeDO 优先+回退）、强制重烘、启用缓存开关、删缓存；缓存以标准 `.pc2` 落盘 `ClothViewer/cloth_cache/` 并在切人物/动作时自动套用。
+- 裙摆采用外轮廓包络 72×18 规则四边网格、刚性主骨同序 `DIRECT_TARGET` 固定、纯蒙皮起点原位沉降 24 帧、自碰撞 DAT 开而 `JointBodyDAT` 关、75 s NeDO 时间预算熔断、双后端公平指标选优并公开 `quality_gate_passed`。
+- 蒂法裙摆 5 动作全 NeDO 烘焙（4 个满分过门，`recline` 入体 603→50 自相交 210 对如实标未全过）；玛丽·萝丝两套 rigmodels 预览 OBJ 配准合并，20 骨 `Marie.rig`、re-silk 丝袜 `Marie_Legs_Stockings`、5 动作方向误差 0.0° 接入第三人物，另有 5 组裙摆缓存。
+- `test_viewer.py`、面板按钮操作符矩阵测试与 `validation/test_fallback.py` 全部通过；细节见 `records/run-20261231-01.md`。
+
+## [2026-12-31] 13:58 +08:00 | governance | 同步改造知识库与模版：自助提预算、详实运行记录与外部 raw 哈希策略
+- 同时修改 `compileKnowledge-ClothSimRendering` 与 `D:\code\compileKnowledge-模版`（两库 `kb.py`、`kb_lib.py`、`AGENTS.md`、`SCHEMA.md`、`workflow.md`、`_templates/record.md` 同步一致）。
+- `kb_lib.py`：默认预算提高（`records` 3000→8000，`concepts` 5000→7000，`log.md` 8000→12000 等），`page_budget` 支持 `int` 或数字字符串 `token_budget`；超预算保持警告不阻断。
+- `kb.py`：新增 `budget` 子命令（查询/设置 `token_budget` 与 `budget_reason`/`--reset`）；新增错误校验（`token_budget` 非正整数、`SCHEMA.md` 预算表与 `kb_lib.py` 常量不一致）与警告（运行记录残留模板占位句、预算超限附提预算提示），警告打印上限 30→100；新增 `manifests/raw_distribution_policy.txt` 可选策略（`absent_raw_is_warning` 外部未分发文件缺失仅警告、`verify_existing_raw_sha1` 本地存在文件强制 SHA1 比对，实测篡改文件会被拦截报错、缺失文件给警告、恢复后 0 警告）。
+- `AGENTS.md` / `workflow.md` / `SCHEMA.md`：区分「知识页纯净性（不写过程）」与「运行记录详实原则（`records/` 详写过程与负结果）」，写明自助提预算与修改检查脚本的授权和完整性底线；修复了 `SCHEMA.md` 旧预算表（1500/2500）与代码常量（3000/5000）不一致的历史漂移。
+- 修复前一条 `log.md` 因 PowerShell 双引号内反引号转义产生的回车/制表符控制字符损坏，改用文件脚本写入保证内容纯净。

@@ -1,0 +1,53 @@
+---
+title: 开发记录状态
+page_type: meta
+status: current
+created: 2026-11-06
+updated: 2026-12-31
+---
+
+# 开发记录状态
+
+> 本页只写运行与开发侧状态，不进入 `session-brief.md`，也不影响知识侧检索。
+
+## 最近运行
+
+- UE 5.8.4 下已建立 `ClothLab` 实时棚景（历史基线），最终结果及复现入口见 [首轮正式实测](run-20261228-03.md)；初版辅助面与底图问题见 [run-01](run-20261228-01.md) 和 [run-02](run-20261228-02.md)。
+- 2026-12-29 项目目标转为「Blender 5.3 + Python 基座、丝袜材质专项」；9 个参考项目克隆在 `D:\code\ClothSimRendering\refs\`，索引见 `refs/README.md`。
+- 2026-12-29 已在 Blender 5.3.1 安装 re-silk-addon（扩展 `cyrene_silk_oneclick`），`BlenderLab/` 跑通 human.glb 套丝袜并出六组对照图，见 [re-silk-addon 首轮实测](run-20261229-01.md)。
+
+## 布料与人物包（2026-12-30 晚）
+
+- 便携 Blender 安装 `nedo_sim` 1.7.0（原生 C99 后端）；`scripts/cloth_backends.py` 实现 NeDO 主路径 + 传统 Cloth 自动回退，`validation/run_cloth_validation.py` 与 `test_fallback.py` 验证通过（NeDO 24 帧 6.9 s、0 穿入、7 自相交；Cloth 0.44 s、1 点 2.2 mm、9 自相交；强制回退均成功）。
+- 建立 `characters_local/`（合法来源）与 `characters_disputed/`（版权争议）本地目录及 `.gitignore`、`CHARACTER_PACKS.md`；蒂法 BlenderKit 免费模型接入为 20 骨标准人形骨架，生成 `Tifa_Legs_Stockings`，5 个动作重定向，面板「人物」下拉可在默认模特/蒂法间切换。见 [run-20261230-03](run-20261230-03.md)。
+
+## 布料缓存与玛丽·萝丝（2026-12-31）
+
+- 「人物×服装×动作」布料烘焙按钮与磁盘缓存（`ClothViewer/cloth_cache/` 标准 `.pc2` + `index.json`）接入面板；蒂法裙摆 5 动作全部由 NeDO 真实垂坠与自碰撞烘焙（4 个满分过门，`recline` 入体 603→50、自相交 210 对如实标未全过门）；玛丽·萝丝接入第三人物并预烘焙 5 动作裙摆缓存；默认模特亦示范了 `shift_dress` 缓存。全量回归与按钮操作符测试通过，见 [run-20261231-01](run-20261231-01.md)。
+
+## 下一步
+
+- 降低躺/半躺裙摆自折叠重叠与局部张力（尤其传统 Cloth 回退自相交）；研究软装碰撞代理参数。
+- 下一批角色：伊芙（UE 提取，UModel/FModel）与玛丽·萝丝（DOA 工具链或本地合法/同人包）；继续完善人物包导入器。
+- 评估 MPFB2 + CC0 动漫目标或 VRoid/VRM 样例模型 + `mmd_fit` 的二次元分支；先验证模型许可与配套服装。
+- 排查 walk 动作肩部塌陷与丝袜脚部脱离；补破洞/抽丝与 EEVEE 对照。
+
+## 最近优化（2026-12-29）
+
+- 脚踝断层已修：移除紧身服壳与手部残留，丝袜单一连通体、脚踝边界边 0，脚尖加固设 0 消除着色台阶。
+- 新增 `RE_HoopTension` 腿部粗细张力场（大腿 0.76 / 小腿 0.23 / 脚 0.13 的 `knee_stretch`），大腿比小腿更透肉。
+
+## ClothViewer 应用（2026-12-30）
+
+- `ClothViewer/` 双击应用首版完成：便携 Blender 5.3.1 + `viewer.blend` + `启动丝袜展示台.bat` + CC0 上衣 5 件/发型 4 款；动作 idle/wave/walk/半躺翘二郎腿/躺着抬腿露脚底（后两者带道具与微动循环）；13 个机位、转台、一键渲染。见 [run-20261230-01](run-20261230-01.md)。
+- 第二轮修正完成：半躺右腿抬高（72 帧零重叠）、躺姿整体前移 0.5 m（垫/头/枕距墙 0.25–0.48 m）、删除 `lace_top`/`ruffle_top` 并新增 6 件 CC-BY 浅色上衣；自动贴合管线（权重扩散 + 静止推离 + 后置 `OUTSIDE_SURFACE` Shrinkwrap）使 9 件上衣关键帧穿入 0–1 点（≤2 mm）。见 [run-20261230-02](run-20261230-02.md)。
+
+## 阻塞
+
+- 丝袜光学与物理参数仍无实物标定；半躺/躺姿多碰撞体挤压区的布料自折叠重叠与局部张力控制仍是工程难点。
+
+## 与知识侧的关系
+
+- 知识侧状态写在 `../current-status.md`。
+- 本页变化不需要刷新 `session-brief.md`。
+- 论文页只通过 `local_evidence: run:<id> (failed|verified)` 引用本目录，不复制结果正文。

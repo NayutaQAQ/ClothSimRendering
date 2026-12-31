@@ -1,0 +1,197 @@
+"""Headless functional test of viewer.blend UI logic + cloth cache switching.
+
+Run: blender -b viewer.blend --python-exit-code 1 --python scripts/test_viewer.py
+Does NOT save viewer.blend or modify real on-disk pre-baked caches.
+"""
+from __future__ import annotations
+
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+import bpy
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+WORK = ROOT / "ClothViewer" / "_work"
+sys.path.insert(0, str(ROOT / "ClothViewer" / "scripts"))
+import cloth_backends as cb  # noqa: E402
+import cloth_cache as cc  # noqa: E402
+
+
+def active_action_name(arm):
+    return arm.animation_data.action.name if (arm.animation_data and arm.animation_data.action) else None
+
+
+def mesh_points_world(obj):
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    eo = obj.evaluated_get(dg)
+    em = eo.to_mesh()
+    buf = np.empty(len(em.vertices) * 3, dtype=np.float32)
+    em.vertices.foreach_get("co", buf)
+    eo.to_mesh_clear()
+    arr = buf.reshape(-1, 3)
+    mw = np.array(obj.matrix_world)
+    return arr @ mw[:3, :3].T + mw[:3, 3]
+
+
+def main():
+    scene = bpy.context.scene
+    print("ADDONS:", [a.module for a in bpy.context.preferences.addons if "cyrene" in a.module])
+    assert hasattr(scene, "cv"), "scene.cv missing"
+    cv = scene.cv
+
+    # 1) MakeHuman stockings & pose basics
+    cv.character = "MAKEHUMAN"
+    cv.preset = "BLACK_60D"
+    cv.wet = "NONE"
+    cv.length = "PANTYHOSE"
+    stock_h = bpy.data.objects["Human_Legs_Stockings"]
+    cv.preset = "OIL_BLACK"
+    assert "马油" in stock_h.active_material.name or "Oil" in stock_h.active_material.name or stock_h.active_material.name != "M_黑丝_60D_Cycles", stock_h.active_material.name
+    cv.length = "THIGH"
+    cv.wet = "WADE"
+    print("MAKEHUMAN OIL+THIGH+WADE ->", stock_h.active_material.name)
+    cv.wet = "NONE"
+    cv.length = "PANTYHOSE"
+    cv.preset = "BLACK_60D"
+    assert bpy.data.objects["Human"].hide_render is False
+    cv.pose = "recline"
+    assert active_action_name(bpy.data.objects["Human.rig"]) == "recline"
+    cv.pose = "idle"
+    print("MAKEHUMAN basic OK")
+
+    # 2) Tifa character + stockings + actions
+    if bpy.data.objects.get("Tifa.rig"):
+        cv.character = "TIFA"
+        assert cv.cloth_garment == "tifa_skirt", f"TIFA default cloth_garment={cv.cloth_garment}"
+        assert active_action_name(bpy.data.objects["Tifa.rig"]) == "Tifa_idle"
+        assert bpy.data.objects["Tifa_Body"].hide_render is False
+        assert bpy.data.objects["Human"].hide_render is True
+        assert bpy.data.objects["Tifa_Legs_Stockings"].hide_render is False
+        assert bpy.data.objects["Marie_Body"].hide_render is True if bpy.data.objects.get("Marie_Body") else True
+
+        st_t = bpy.data.objects["Tifa_Legs_Stockings"]
+        cv.preset = "WHITE_15D"
+        m_before = st_t.active_material.name
+        cv.preset = "PEARL_BLACK"
+        assert st_t.active_material.name != m_before, f"Tifa stocking preset did not change: {m_before} -> {st_t.active_material.name}"
+        cv.length = "THIGH"
+        cv.wet = "RAIN"
+        cv.wet = "NONE"
+        cv.length = "PANTYHOSE"
+        cv.preset = "BLACK_60D"
+        cv.hoop_gain = 0.7
+        cv.hoop_gain = 0.9
+
+        cv.pose = "wave"
+        assert active_action_name(bpy.data.objects["Tifa.rig"]) == "Tifa_wave"
+        cv.pose = "recline"
+        assert active_action_name(bpy.data.objects["Tifa.rig"]) == "Tifa_recline"
+        print("TIFA stockings & poses OK")
+
+        # Cloth cache hit / enable / disable on pre-baked caches (idle + recline strong-drape diff)
+        for tpose in ("idle", "recline"):
+            cv.pose = tpose
+            if cc.get_valid_entry(scene, "TIFA", "tifa_skirt", tpose) is not None:
+                cv.cloth_use_cache = True
+                res = cc.apply_cloth_cache(scene)
+                assert res["state"] == "applied", res
+                sk = bpy.data.objects["Tifa_Skirt"]
+                assert sk.modifiers.get(cb.CACHE_MOD_NAME) is not None
+                assert sk.modifiers.get(cb.CACHE_MOD_NAME).show_viewport is True
+                assert sk.modifiers["Armature"].show_viewport is False, "Armature should be muted during cache playback"
+                scene.frame_set(min(int(res["entry"]["start"]) + 10, int(res["entry"]["end"])))
+                pts_cache = mesh_points_world(sk)
+
+                cv.cloth_use_cache = False
+                assert sk.modifiers.get(cb.CACHE_MOD_NAME) is None
+                assert sk.modifiers["Armature"].show_viewport is True
+                assert sk.modifiers["Armature"].show_render is True
+                pts_arm = mesh_points_world(sk)
+                diff = float(np.linalg.norm(pts_cache - pts_arm, axis=1).max())
+                print(f"TIFA {tpose} cache vs armature max vertex diff (m):", round(diff, 4))
+                assert diff > (0.02 if tpose == "recline" else 0.0001), f"Cache playback did not differ from armature on {tpose} (diff={diff})"
+
+                cv.cloth_use_cache = True
+                assert sk.modifiers.get(cb.CACHE_MOD_NAME) is not None
+                assert sk.modifiers.get(cb.CACHE_MOD_NAME).filepath.startswith("//cloth_cache/"), sk.modifiers.get(cb.CACHE_MOD_NAME).filepath
+                r_hit = cc.bake_current(scene, force=False)
+                assert r_hit.get("cached_hit") is True, r_hit
+            else:
+                print(f"NOTE: Tifa {tpose} pre-bake not found on disk; skipped pre-bake assertions")
+
+        # Switch garment to "none" -> pure armature clean state, then switch back
+        cv.cloth_garment = "none"
+        st_off = cc.apply_cloth_cache(scene)
+        assert st_off["state"] == "off", st_off
+        sk = bpy.data.objects["Tifa_Skirt"]
+        assert sk.modifiers.get(cb.CACHE_MOD_NAME) is None
+        assert sk.modifiers["Armature"].show_viewport is True
+        cv.cloth_garment = "tifa_skirt"
+        print("TIFA cloth cache apply/toggle OK")
+
+    # 3) Marie character + stockings + actions + garment
+    if bpy.data.objects.get("Marie.rig"):
+        cv.character = "MARIE"
+        assert cv.cloth_garment == "marie_skirt", f"MARIE default cloth_garment={cv.cloth_garment}"
+        assert active_action_name(bpy.data.objects["Marie.rig"]) == f"Marie_{cv.pose}"
+        assert bpy.data.objects["Marie_Body"].hide_render is False
+        assert bpy.data.objects["Marie_Top"].hide_render is False
+        assert bpy.data.objects["Marie_Skirt"].hide_render is False
+        assert bpy.data.objects["Marie_Hair"].hide_render is False
+        assert bpy.data.objects["Tifa_Body"].hide_render is True
+        assert bpy.data.objects["Human"].hide_render is True
+        assert bpy.data.objects["Marie_Legs_Stockings"].hide_render is False
+
+        st_m = bpy.data.objects["Marie_Legs_Stockings"]
+        cv.preset = "BLACK_60D"
+        m0 = st_m.active_material.name
+        cv.preset = "OIL_FLESH"
+        assert st_m.active_material.name != m0, f"Marie stocking preset did not change: {m0} -> {st_m.active_material.name}"
+        cv.length = "KNEE"
+        cv.wet = "SPLASH"
+        cv.wet = "NONE"
+        cv.length = "PANTYHOSE"
+        cv.preset = "BLACK_60D"
+
+        for pose in ("idle", "wave", "walk", "recline", "lying"):
+            cv.pose = pose
+            assert active_action_name(bpy.data.objects["Marie.rig"]) == f"Marie_{pose}", f"{pose}: {active_action_name(bpy.data.objects['Marie.rig'])}"
+            scene.frame_set(scene.frame_start)
+            pts = mesh_points_world(bpy.data.objects["Marie_Body"])
+            assert np.isfinite(pts).all(), f"NaN body positions in {pose}"
+            zs = pts[:, 2]
+            assert float(zs.min()) > -0.2 and float(zs.max()) < 2.2, f"Marie body bbox exploded in {pose}: {zs.min()}, {zs.max()}"
+
+        # Switch back to MAKEHUMAN restores clean state
+        cv.character = "MAKEHUMAN"
+        assert cv.cloth_garment == "none"
+        assert active_action_name(bpy.data.objects["Human.rig"]) == cv.pose
+        assert bpy.data.objects["Human"].hide_render is False
+        assert bpy.data.objects["Marie_Body"].hide_render is True
+        assert bpy.data.collections["CV_Marie"].hide_render is True
+        for o in cc.all_managed_garment_objects():
+            assert o.modifiers.get(cb.CACHE_MOD_NAME) is None
+        print("MARIE character/stockings/actions/visibility OK")
+
+    # 4) Isolated delete/index test in a temporary cache dir (never touches real cache)
+    tmpd = Path(tempfile.mkdtemp(prefix="cv_cloth_test_"))
+    try:
+        orig_idx, orig_dir = cc.INDEX_PATH, cc.CACHE_DIR
+        cc.INDEX_PATH = tmpd / "index.json"
+        cc.CACHE_DIR = tmpd
+        idx = cc.load_index()
+        idx["entries"][cc.make_key("TEST", "g1", "idle")] = {"pc2_name": "dummy.pc2"}
+        cc.save_index(idx)
+        assert cc.load_index()["entries"].get("TEST|g1|idle") is not None
+        cc.INDEX_PATH, cc.CACHE_DIR = orig_idx, orig_dir
+    finally:
+        shutil.rmtree(tmpd, ignore_errors=True)
+    print("ALL_TESTS_PASSED True")
+
+
+if __name__ == "__main__":
+    main()
