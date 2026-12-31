@@ -69,6 +69,12 @@ characters_<category>/<character_id>/
   - 源 OBJ 无骨骼权重，按实测关节位置建 20 骨 `Marie.rig`，用空间胶囊距离权重 + 网格扩散绑定；
   - 重新生成丝袜 `Marie_Legs_Stockings`（原配紧身袜壳不叠加，避免双壳 z-fighting）；鞋靴 `Marie_Shoes` 保留；
   - 动作 `Marie_idle / Marie_wave / Marie_walk / Marie_recline / Marie_lying`；红格裙 `Marie_Skirt` 同样采用外轮廓包络 `72×18` 规则四边环裙（保留红格裙材质与图集 UV、顶边 1.8 cm `Support`），接入布料缓存面板（`marie_skirt`）。
+- `characters_disputed/marie_rose_rigmodels/` 的泳装变体（`MARIE_SWIM`，适配器 `scripts/marie_swim_pack.py`）：N52 34k 泳装模型（`preview_N52BXTN2PKNCKOFUQEOJ9NT5I/`，完整身体含手指脚趾、花朵镂空泳装、黑蝴蝶结双马尾）。
+  - 对象前缀统一为 `MSwim`（避免与 `CV_Marie` 的 `Marie` 前缀冲突）：`MSwim.rig / MSwim_Body / MSwim_Face / MSwim_Eyes / MSwim_Lashes / MSwim_Hair / MSwim_Swimsuit / MSwim_Legs / MSwim_Legs_Stockings`；动作 `MSwim_idle / MSwim_wave / MSwim_walk / MSwim_recline / MSwim_lying`。
+  - N52 身体与 PRLB 身体同一 raw 坐标帧，直接复用 `marie_pack.SKELETON`；脸/发拓扑与 PRLB 同源但尺度大 1.4%，用同拓扑 ICP 逆变换把 PRLB 的带 alpha 睫毛/发片与高光虹膜眼球映射到 N52 头部坐标系（N52 自带 `kas_matuge` 睫毛是无 alpha 纯黑 JPG，自带眼球偏暗）。
+  - 身体焊接 UV 缝后自动封闭颈部开口（`_cap_body_openings`），消除下巴下方可见的空心黑洞；其余开口位于泳装遮盖区内。
+  - 泳装为紧身贴合（无垂坠布料），面板 `cloth_garment` 固定为 `none`；`MSwim_Swimsuit` 采用胶囊权重 + `push_out_of_body(4.5 mm)` + `CV_FitSub`（Catmull-Clark 1 级细分）+ `CV_PoseClear`（OUTSIDE_SURFACE 3.5 mm），始终位于丝袜壳（1.5 mm 间隙）之外。细分是为了解决 N52 泳装原网格只有 1948 面、粗三角弦面在臀部/裆部凸面下陷 2~3 mm 导致丝袜与皮肤透出深色/肉色斑块的问题（细分后新增顶点被 shrinkwrap 推到 3.5 mm，斑块消失，裆部后侧缝隙的残留已不可见）。
+  - 丝袜 `MSwim_Legs_Stockings` 复用 re-silk-addon 单壳流程（`PANTYHOSE` / `CYCLES` / `hoop_strain` gain 0.9），并应用 2026-12-31 的防穿模修复：腿部副本直接沿用身体逐顶点权重（不再重算），`RE_Pose_Refit` 外扩 1.5 mm。
 
 ## 布料烘焙缓存（「人物 × 服装 × 动作」）
 
@@ -83,3 +89,4 @@ characters_<category>/<character_id>/
 2. 参照 `scripts/tifa_pack.py`（有源骨骼权重的 `.blend` 模型）或 `scripts/marie_pack.py`（无权重 OBJ、需跨源配准合并的模型）实现专用适配器：单位/朝向归一化 → 网格清洗与拆分 → 20 骨骨架与蒙皮 → 裸腿提取 + re-silk 丝袜生成 → 动作重定向 → 人物包 manifest；
 3. 在 `scripts/cloth_cache.py` 注册该角色的 `garment_choices` / `garment_object` / `body_collider` / `ensure_pin_group` / `sim_settings_for`，并在 `scripts/viewer_ui.py` 与 `scripts/build_viewer.py` 注册人物枚举、集合显隐与动作前缀。
 4. 独立验证脚本可继续使用 `scripts/cloth_backends.bake_with_fallback()`（保留兼容 `validation/test_fallback.py`）。
+5. 丝袜防穿模要点（2026-12-31 修复，所有人物通用）：`make_*_legs` 生成的腿部副本**不要重算权重**（`_weld_copy` 已复制身体的逐顶点顶点组），保证动作中身体腿部表面与丝袜 shrinkwrap 目标网格逐顶点重合；生成丝袜后调用 `build_scene.ensure_stock_clearance(stock, 0.0015)`（面板侧 `viewer_ui._ensure_stock_clearance`）把 `RE_Pose_Refit`（`OUTSIDE_SURFACE`）的 `offset` 设为 1.5 mm；切换袜长后也要重新设置一次。

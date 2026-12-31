@@ -37,11 +37,13 @@ MAKEHUMAN_TOPS = [
     ("elegant_suit", "条纹衬衫+半裙套装"),
 ]
 
-CHAR_LABELS = {"MAKEHUMAN": "默认模特", "TIFA": "蒂法", "MARIE": "玛丽·萝丝"}
+CHAR_LABELS = {"MAKEHUMAN": "默认模特", "TIFA": "蒂法", "MARIE": "玛丽·萝丝", "MARIE_SWIM": "玛丽·萝丝·泳装"}
 
 
 def garment_choices(scene, character=None):
     char = character or getattr(scene.cv, "character", "MAKEHUMAN")
+    if char == "MARIE_SWIM":
+        return [("none", "泳装为紧身贴合（无垂坠布料）", "紧身泳装走蒙皮+贴合防穿模，腿部丝袜为 re-silk 单壳实时形变")]
     items = [("none", "关闭布料（纯蒙皮贴合）", "使用原蒙皮+贴合防穿模")]
     if char == "TIFA":
         items.append(("tifa_skirt", "蒂法短裙（裙摆垂坠+自碰撞）", "仅裙摆参与布料模拟，腰带与上衣保持蒙皮"))
@@ -82,6 +84,8 @@ def action_name_for(character, pose_key):
         return f"Tifa_{pose_key}"
     if character == "MARIE":
         return f"Marie_{pose_key}"
+    if character == "MARIE_SWIM":
+        return f"MSwim_{pose_key}"
     return pose_key
 
 
@@ -99,6 +103,8 @@ def body_collider(character):
         return bpy.data.objects.get("Tifa_Body")
     if character == "MARIE":
         return bpy.data.objects.get("Marie_Body")
+    if character == "MARIE_SWIM":
+        return bpy.data.objects.get("MSwim_Body")
     return bpy.data.objects.get("Human")
 
 
@@ -348,7 +354,7 @@ def prepare_scene_for_bake(scene, character, garment_key, pose_key, pose_sync=No
     if pose_sync is not None:
         pose_sync(scene, pose_key)
     else:
-        arm_name = {"TIFA": "Tifa.rig", "MARIE": "Marie.rig"}.get(character, "Human.rig")
+        arm_name = {"TIFA": "Tifa.rig", "MARIE": "Marie.rig", "MARIE_SWIM": "MSwim.rig"}.get(character, "Human.rig")
         arm = bpy.data.objects.get(arm_name)
         act = bpy.data.actions.get(action_name_for(character, pose_key))
         if arm is not None and act is not None:
@@ -383,6 +389,8 @@ def prepare_scene_for_bake(scene, character, garment_key, pose_key, pose_sync=No
         t = bpy.data.objects.get("Marie_Skirt")
         if t is not None and garment_key == "marie_skirt":
             _set_obj_hidden(t, False)
+    elif character == "MARIE_SWIM":
+        pass
 
 
 def bake_current(scene, force=True, pose_sync=None, progress=None, **overrides):
@@ -391,7 +399,14 @@ def bake_current(scene, force=True, pose_sync=None, progress=None, **overrides):
     character = cv.character
     garment_key = cv.cloth_garment
     if garment_key in ("", "none"):
-        garment_key = "tifa_skirt" if character == "TIFA" else (cv.top if cv.top != "NONE" else "shift_dress")
+        if character == "TIFA":
+            garment_key = "tifa_skirt"
+        elif character == "MARIE":
+            garment_key = "marie_skirt"
+        elif character == "MARIE_SWIM":
+            raise RuntimeError("玛丽·萝丝·泳装为紧身泳装，没有垂坠布料可烘焙；腿部丝袜由 re-silk 单壳实时形变")
+        else:
+            garment_key = cv.top if cv.top != "NONE" else "shift_dress"
         if cv.cloth_garment != garment_key:
             cv.cloth_garment = garment_key
     pose_key = cv.pose

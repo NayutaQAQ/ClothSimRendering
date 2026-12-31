@@ -264,6 +264,23 @@ def set_group_input(obj, name, value):
     return False
 
 
+def ensure_stock_clearance(stock, offset=0.0015):
+    """Keep the re-silk stocking shell at least `offset` metres outside the source-leg surface.
+
+    The addon's RE_Pose_Refit shrinkwrap (OUTSIDE_SURFACE, target = legs copy) ships with offset 0.0,
+    so wherever the visible body surface deforms even slightly differently from the legs copy (or the
+    legs copy has a tiny fit error), body skin pokes through the stocking shell as skin-coloured patches.
+    Setting a small positive offset lifts any such vertex back outside in every pose.
+    """
+    if stock is None:
+        return False
+    mod = stock.modifiers.get("RE_Pose_Refit")
+    if mod is None or mod.type != "SHRINKWRAP":
+        return False
+    mod.offset = float(offset)
+    return True
+
+
 def assign_material(obj, mat):
     obj.data.materials.clear()
     obj.data.materials.append(mat)

@@ -72,9 +72,11 @@ CHAR_ITEMS = [
     ("MAKEHUMAN", "默认模特（MakeHuman）", ""),
     ("TIFA", "蒂法（本地人物包）", ""),
     ("MARIE", "玛丽·萝丝（本地人物包）", ""),
+    ("MARIE_SWIM", "玛丽·萝丝·泳装（本地人物包）", ""),
 ]
 TIFA_HIDDEN = {"Tifa_Legs", "Tifa.rig", "Tifa_Eyes", "Tifa_Tears", "Tifa_Tongue"}
 MARIE_HIDDEN = {"Marie_Legs", "Marie.rig"}
+MSWIM_HIDDEN = {"MSwim_Legs", "MSwim.rig"}
 PRESET_ITEMS = [
     ("BLACK_60D", "黑丝 60D", ""),
     ("WHITE_15D", "白丝 15D", ""),
@@ -119,8 +121,9 @@ def _is_tifa(scene):
 def _stock(scene=None):
     scene = scene or bpy.context.scene
     ch = _char(scene)
-    if ch in ("TIFA", "MARIE"):
-        nm = "Tifa_Legs_Stockings" if ch == "TIFA" else "Marie_Legs_Stockings"
+    if ch in ("TIFA", "MARIE", "MARIE_SWIM"):
+        nm = {"TIFA": "Tifa_Legs_Stockings", "MARIE": "Marie_Legs_Stockings",
+              "MARIE_SWIM": "MSwim_Legs_Stockings"}[ch]
         o = bpy.data.objects.get(nm)
         if o:
             return o
@@ -132,12 +135,12 @@ def _stock(scene=None):
 
 def _active_arm(scene=None):
     scene = scene or bpy.context.scene
-    nm = {"TIFA": "Tifa.rig", "MARIE": "Marie.rig"}.get(_char(scene), "Human.rig")
+    nm = {"TIFA": "Tifa.rig", "MARIE": "Marie.rig", "MARIE_SWIM": "MSwim.rig"}.get(_char(scene), "Human.rig")
     return bpy.data.objects.get(nm)
 
 
 def _pose_action_name(scene, pose):
-    prefix = {"TIFA": "Tifa_", "MARIE": "Marie_"}.get(_char(scene), "")
+    prefix = {"TIFA": "Tifa_", "MARIE": "Marie_", "MARIE_SWIM": "MSwim_"}.get(_char(scene), "")
     return prefix + pose
 
 
@@ -153,6 +156,7 @@ def _apply_character_visibility(scene):
     ch = _char(scene)
     is_tifa = ch == "TIFA"
     is_marie = ch == "MARIE"
+    is_mswim = ch == "MARIE_SWIM"
     col_t = bpy.data.collections.get("CV_Tifa")
     if col_t:
         col_t.hide_render = not is_tifa
@@ -161,15 +165,21 @@ def _apply_character_visibility(scene):
     if col_m:
         col_m.hide_render = not is_marie
         col_m.hide_viewport = not is_marie
+    col_s = bpy.data.collections.get("CV_MSwim")
+    if col_s:
+        col_s.hide_render = not is_mswim
+        col_s.hide_viewport = not is_mswim
     for o in bpy.data.objects:
         if o.name.startswith("Tifa") or o.name == "Tifa.rig":
             _hide_obj(o, (not is_tifa) or (o.name in TIFA_HIDDEN))
         elif o.name.startswith("Marie") or o.name == "Marie.rig":
             _hide_obj(o, (not is_marie) or (o.name in MARIE_HIDDEN))
+        elif o.name.startswith("MSwim"):
+            _hide_obj(o, (not is_mswim) or (o.name in MSWIM_HIDDEN))
         elif o.name in ("Human", "Human.rig", "Human_Legs", "Human_Legs_Stockings"):
-            _hide_obj(o, is_tifa or is_marie)
+            _hide_obj(o, is_tifa or is_marie or is_mswim)
     # MakeHuman hair/tops are only valid for the MakeHuman character
-    if is_tifa or is_marie:
+    if is_tifa or is_marie or is_mswim:
         for o in bpy.data.objects:
             if o.name.startswith(("Hair_", "Top_")):
                 _hide_obj(o, True)
@@ -195,11 +205,21 @@ def _set_group_input(obj, name, value):
             n.inputs[name].default_value = value
 
 
+def _ensure_stock_clearance(stock, offset=0.0015):
+    """Keep the re-silk shell at least `offset` metres outside the leg surface (matches build_scene helper)."""
+    if not stock:
+        return
+    mod = stock.modifiers.get("RE_Pose_Refit")
+    if mod is not None and mod.type == "SHRINKWRAP":
+        mod.offset = float(offset)
+
+
 def _refresh_overrides():
     stock = _stock()
     if not stock:
         return
     _set_group_input(stock, "脚尖加固强度", 0.0)
+    _ensure_stock_clearance(stock)
 
 
 def _apply_wet():
@@ -237,6 +257,7 @@ def on_length(self, _ctx):
     try:
         with _override(stock):
             bpy.ops.cyrene_silk.set_length(length_mode=scene.cv.length)
+        _ensure_stock_clearance(stock)
     except Exception as e:
         print("CV length error:", e)
 
@@ -300,7 +321,7 @@ def on_pose(self, _ctx):
 
 def on_hair(self, _ctx):
     scene = self.id_data
-    if _char(scene) in ("TIFA", "MARIE"):
+    if _char(scene) in ("TIFA", "MARIE", "MARIE_SWIM"):
         for o in bpy.data.objects:
             if o.name.startswith("Hair_"):
                 _hide_obj(o, True)
@@ -313,7 +334,7 @@ def on_hair(self, _ctx):
 
 def on_top(self, _ctx):
     scene = self.id_data
-    if _char(scene) in ("TIFA", "MARIE"):
+    if _char(scene) in ("TIFA", "MARIE", "MARIE_SWIM"):
         for o in bpy.data.objects:
             if o.name.startswith("Top_"):
                 _hide_obj(o, True)
@@ -369,7 +390,7 @@ def on_character(self, _ctx):
     with _callback_guard():
         _apply_character_visibility(scene)
         # Dynamic EnumProperty carries internal int index across characters; always reset explicitly.
-        default_g = {"TIFA": "tifa_skirt", "MARIE": "marie_skirt"}.get(cv.character, "none")
+        default_g = {"TIFA": "tifa_skirt", "MARIE": "marie_skirt", "MARIE_SWIM": "none"}.get(cv.character, "none")
         cv.cloth_garment = default_g
         try:
             on_pose(scene, _ctx)
@@ -390,7 +411,7 @@ def on_cam(self, _ctx):
     key = scene.cv.cam
     if key not in CAMS:
         return
-    cams = TIFA_CAMS if (_char(scene) in ("TIFA", "MARIE") and key in TIFA_CAMS) else CAMS
+    cams = TIFA_CAMS if (_char(scene) in ("TIFA", "MARIE", "MARIE_SWIM") and key in TIFA_CAMS) else CAMS
     loc, tgt, lens = cams[key]
     cam.location = loc
     cam.data.lens = lens
@@ -580,6 +601,8 @@ class CV_PT_panel(bpy.types.Panel):
             box.label(text="蒂法：使用人物包自带发型与服装")
         elif cv.character == "MARIE":
             box.label(text="玛丽·萝丝：双马尾+白衬衫+红格裙")
+        elif cv.character == "MARIE_SWIM":
+            box.label(text="玛丽·萝丝·泳装：双马尾+花朵泳装")
         else:
             box.prop(cv, "hair", text="发型")
             box.prop(cv, "top", text="上衣")

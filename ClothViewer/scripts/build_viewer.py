@@ -12,6 +12,7 @@ import cv_props  # noqa: E402
 import pose_lib as pl  # noqa: E402
 import tifa_pack  # noqa: E402
 import marie_pack  # noqa: E402
+import marie_swim_pack  # noqa: E402
 
 WORK = ROOT / "ClothViewer" / "_work"
 OUT = ROOT / "ClothViewer" / "viewer.blend"
@@ -104,6 +105,23 @@ def main():
             import traceback
             traceback.print_exc()
             print("MARIE PACK FAILED:", e)
+
+    # 4d) local Marie Rose swimsuit pack (optional, gitignored): N52 bikini model + PRLB eyes/lashes/hair + stockings + actions
+    if (marie_swim_pack.SWIM_DIR / "model.obj").exists() and (marie_swim_pack.PR_DIR / "model.obj").exists():
+        try:
+            mswim = marie_swim_pack.build_marie_swim_into_scene(arm, hide_initial=True)
+            sarm = mswim["arm"]
+            if sarm.animation_data is None:
+                sarm.animation_data_create()
+            sarm.animation_data.action = bpy.data.actions.get("MSwim_idle")
+            if bpy.data.actions.get("MSwim_idle") and getattr(bpy.data.actions["MSwim_idle"], "slots", None):
+                sarm.animation_data.action_slot = bpy.data.actions["MSwim_idle"].slots[0]
+            print("MSWIM", sarm.name, "actions", list(mswim["actions"].keys()), "objects", len(mswim["objects"]),
+                  "swimsuit_verts", len(mswim["swimsuit"].data.vertices))
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            print("MSWIM PACK FAILED:", e)
 
     # restore idle pose for the saved scene
     idle = bpy.data.actions.get("idle")

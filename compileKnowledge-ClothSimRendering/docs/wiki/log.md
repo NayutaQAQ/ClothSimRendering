@@ -99,3 +99,8 @@ updated: 2026-11-06
 - 规则新增「运行记录详实原则」（`records/` 详写过程/参数/失败因果）与「Token 预算与检查脚本调整权限」（可自助提预算、必要改检查脚本但绝不可删完整性校验，改动须记日志）。
 - `run-20261231-01` 用新预算命令提至 `token_budget: 30000` 后扩写为约 2.44 万估算 token 的详实工程复盘；修复 `log.md` 历史反引号转义控制字符损坏。
 - 新建公开 GitHub 仓库 `https://github.com/NayutaQAQ/ClothSimRendering`（`main` 分支），`.gitignore` 排除版权模型、`.blend`、缓存、外部 PDF 与构建产物；首提交 `aceff6a9` 推送成功并经 GitHub API 远端目录树核验零违规；详见 `records/run-20261231-02.md`。
+
+## [2027-01-01] 01:37 +08:00 | build | 守岸人裸足深度优化：去绑带印与脚底凸起
+- 定位旧 `zipper_close` 在 bmesh 重编号后用旧索引做 conform（986 顶点连投 6 次）与贪心桥接扭转导致脚底凸起；记录烘焙误写全部材质黑图、IK 姿态未烘焙掉回绑定姿态、高斯 RBF 偏移超趾半径过冲、Decimate 合并出 31 mm 跨环细边等负结果。
+- 新增 `ClothViewer/scripts/barefoot_rebuild.py`（自标定融球融合 + 封闭体素抛光 + 解析截面袖口贴合 + 单材质 Cycles 烘焙与异常/蓝晕修补 + 原趾甲贴合）；`run_shoesoff.py shorekeeper` 以 BelowNormal 跑通 7 视角约 95 s；正常视角无带印、脚底平滑、五趾蓝甲完整。
+- 新增概念页《沿绑带预切开皮肤的裸足重建与贴图接续》与运行记录 `records/run-20270101-01.md`；`test_viewer.py` 回归通过。详见运行记录。

@@ -7,7 +7,7 @@ evidence_level: literature-synthesis
 sources: [src-xpbd, src-small-steps, src-hood, src-surface-cloth, src-multiscale-cloth, src-neural-woven, src-epic-cloth, src-epic-substrate, src-pbd-code, src-hood-code, src-knit-elasticity-2018, src-knit-stretch-optics-2026, src-nedo-2026, src-wet-cloth-2018, src-micro-ellipsoid-wet-2024, src-stitch-meshes-2012, src-knit-texture-free-2026, src-resilk-addon, src-stocking-tension, src-koikatsu-stockings-shader, src-nedo-blender, src-clothcode, src-flexora, src-filament-lab, src-blender-gn-physics-2026, src-blender-cloth-dynamics-manual, src-blender52-cloth-benchmark, src-clothweaver-weaveit]
 status: current
 created: 2026-12-28
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 实时角色服装与织物外观
@@ -31,6 +31,7 @@ updated: 2026-12-29
 - [湿润织物外观与浸润模拟](../concepts/wet-fabric-appearance.md)
 - [针织与纱线级外观](../concepts/yarn-knit-rendering.md)
 - [Blender 布料求解器选项](../concepts/blender-cloth-solvers.md)
+- [沿绑带预切开皮肤的裸足重建与贴图接续](../concepts/strap-cut-foot-reconstruction.md)
 
 ## 4. 来源 / 论文地图
 

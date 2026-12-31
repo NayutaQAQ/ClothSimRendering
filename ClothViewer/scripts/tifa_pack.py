@@ -728,6 +728,7 @@ def make_tifa_stockings(legs, col, preset="BLACK_60D"):
     bpy.ops.cyrene_silk.sync_engine()
     bs.set_group_input(stock, "脚尖加固强度", 0.0)
     bs.add_hoop_strain(stock, gain=0.9)
+    bs.ensure_stock_clearance(stock, 0.0015)
     stock.hide_render = False
     try:
         stock.hide_set(False)

@@ -38,7 +38,7 @@
 - `characters_disputed/`：有版权/授权争议的本地人物包（蒂法、玛丽·萝丝，仅本地学习，不提交/不分享；各自子目录有 `SOURCE.md` 与 `manifest.json`）。
 - `validation/`：NeDO / 传统 Cloth 小规模验证脚本与结果（`out/validation_report.json`、`out/validation_sheet.png`）。
 - `CHARACTER_PACKS.md`：人物包目录规范、manifest 字段说明与布料缓存规范。
-- `scripts/`：`build_base.py`（重建基础场景）、`build_viewer.py`（组装 viewer.blend）、`viewer_ui.py`（面板与操作符）、`cloth_backends.py`（NeDO/传统 Cloth 求解与统一 `.pc2` 导出、预滚动过渡）、`cloth_cache.py`（按人物×服装×动作的缓存索引/应用/烘焙编排）、`tifa_pack.py`（蒂法适配器与裙摆拆分）、`marie_pack.py`（玛丽·萝丝适配器与跨源合并）、`pose_lib.py`（世界空间摆姿 + 微动循环）、`cv_props.py`（躺椅/垫子）、`asset_lib.py`/`catalog.py`（资产导入、自动贴合与绑定）、`test_viewer.py`（无头功能测试）。
+- `scripts/`：`build_base.py`（重建基础场景）、`build_viewer.py`（组装 viewer.blend）、`viewer_ui.py`（面板与操作符）、`cloth_backends.py`（NeDO/传统 Cloth 求解与统一 `.pc2` 导出、预滚动过渡）、`cloth_cache.py`（按人物×服装×动作的缓存索引/应用/烘焙编排）、`tifa_pack.py`（蒂法适配器与裙摆拆分）、`marie_pack.py`（玛丽·萝丝适配器与跨源合并）、`pose_lib.py`（世界空间摆姿 + 微动循环）、`cv_props.py`（躺椅/垫子）、`asset_lib.py`/`catalog.py`（资产导入、自动贴合与绑定）、`test_viewer.py`（无头功能测试）、`anime_look.py`（二次元 MMD 材质重建）、`barefoot_rebuild.py`（脱鞋后皮肤片裸足重构）。
 - `renders/`：面板「渲染当前视角」的输出。
 
 ## 重建（可选）
@@ -121,3 +121,10 @@ $bl = 'D:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
 - 布料缓存是按具体动作帧区间离线烘焙的：若播放时把当前时间轴拖出缓存帧范围，或大幅修改骨骼姿势动作本身，需要点「强制重烘」重新生成对应缓存。缓存只在「启用布料缓存」勾选时生效。
 - 蒂法与玛丽·萝丝人物包为固定服装（可在布料卡片开关裙摆模拟，或在默认模特上更换 9 件上衣），仅限本地学习，不随公开仓库分发。
 - 便携版约 1 GB（Blender 本体），`viewer.blend`（含三个人物打包贴图）与本地 `cloth_cache/` 体积随预烘焙数量增长，`assets/` 约 131 MB。
+
+## 二次元 MMD 模型材质与裸足重构工具（本地学习管线）
+
+- `scripts/anime_look.py`：将 MMD 节点材质重建为二次元平涂材质（Principled BSDF + 少量 Emission）。眼睛采用贴图发光防冲白；皮肤贴图的 alpha 若为遮罩则固定不透明；叠加层名字带 `+`/`hi`/`star` 优先判为贴花层；半透明贴花层通过 `Is Shadow Ray` 不投影阴影，避免胸口/腰侧发褐。
+- 鸣潮系模型眼白/虹膜/高光共面叠层处理经验：不能隐藏眼白背板（会露肤色发粉），而是把虹膜层与高光层提取独立物体并朝镜头前移 1.4–2.2 mm；长离头发同理前移发丝与高光层并隐藏原位高光层。
+- `scripts/barefoot_rebuild.py`：针对凉鞋把皮肤切成多片、脱鞋后留窄条镂空与绑带压痕的情况，提供自包含裸足网格重建（自标定融球融合 + 封闭体素抛光 + 解析截面袖口贴合 + 独立单材质 Cycles 颜色烘焙与异常色块/蓝晕修补 + 原趾甲投影贴合）。输出为静态姿态网格，仅供本地静态离线渲染。完整参数与失败对照见知识库 `records/run-20270101-01.md`。
+- 使用约定：所有 Blender/Cycles 渲染子进程建议以 Windows `BELOW_NORMAL_PRIORITY_CLASS`（`0x00004000`）启动，避免抢占桌面；下载的 MMD 模型与本地渲染产物放在 `characters_disputed/` 或 `_work/`，已被 `.gitignore` 排除，不提交不分享。

@@ -130,13 +130,14 @@ def _parse_obj(path):
 # Materials & mesh assembly
 # ---------------------------------------------------------------------------
 
-def _make_material(key, tex_path=None, kdrgb=None, alpha=False, rough=0.6, spec=0.4, sheen=0.0, sss=0.0):
+def _make_material(key, tex_path=None, kdrgb=None, alpha=False, rough=0.6, spec=0.4, sheen=0.0, sss=0.0,
+                   name_prefix="M_Marie"):
     import hashlib
     tag = hashlib.md5(key.encode("utf-8")).hexdigest()[:8]
     prefix = key.split("_", 1)[0]
     base = Path(tex_path).stem[:18] if tex_path else prefix
     base = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in base)
-    name = f"M_Marie_{base}_{tag}"
+    name = f"{name_prefix}_{base}_{tag}"
     mat = bpy.data.materials.get(name)
     if mat is not None:
         return mat
@@ -277,7 +278,7 @@ class _MeshAccum:
             uv_layer = me.uv_layers.new(name="UVMap")
             uv_layer.data.foreach_set("uv", loop_uv)
         for mk in mat_keys_order:
-            me.materials.append(_make_material(mk, **self.mkwargs[mk]))
+            me.materials.append(_make_material(mk, name_prefix=getattr(self, "mat_prefix", "M_Marie"), **self.mkwargs[mk]))
         if poly_mat:
             me.polygons.foreach_set("material_index", poly_mat)
         me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
@@ -431,7 +432,7 @@ def make_marie_legs(body, col):
     bm.to_mesh(legs.data)
     bm.free()
     legs.data.update()
-    assign_capsule_weights(legs, power=3.0, smooth_iters=6)
+    # 直接沿用 Marie_Body 的骨骼权重（_weld_copy 已复制顶点组），动作中腿部表面与丝袜目标网格逐顶点重合
     tifa_pack._ensure_rest_pose(bpy.data.objects[ARM_NAME])
     # bind after weights assigned
     return legs
@@ -492,6 +493,7 @@ def make_marie_stockings(legs, col, preset="BLACK_60D"):
     bpy.ops.cyrene_silk.sync_engine()
     bs.set_group_input(stock, "脚尖加固强度", 0.0)
     bs.add_hoop_strain(stock, gain=0.9)
+    bs.ensure_stock_clearance(stock, 0.0015)
     stock.hide_render = False
     try:
         stock.hide_set(False)

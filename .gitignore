@@ -51,3 +51,6 @@ __pycache__/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local WorkBuddy agent session memory
+.workbuddy/

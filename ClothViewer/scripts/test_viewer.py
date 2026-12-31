@@ -177,6 +177,66 @@ def main():
             assert o.modifiers.get(cb.CACHE_MOD_NAME) is None
         print("MARIE character/stockings/actions/visibility OK")
 
+    # 3b) Marie Rose swimsuit character (N52 bikini model + PRLB eyes/lashes/hair) + stockings + actions
+    if bpy.data.objects.get("MSwim.rig"):
+        cv.character = "MARIE_SWIM"
+        assert cv.cloth_garment == "none", f"MARIE_SWIM default cloth_garment={cv.cloth_garment}"
+        assert active_action_name(bpy.data.objects["MSwim.rig"]) == f"MSwim_{cv.pose}"
+        for nm in ("MSwim_Body", "MSwim_Face", "MSwim_Eyes", "MSwim_Lashes", "MSwim_Hair", "MSwim_Swimsuit",
+                   "MSwim_Legs_Stockings"):
+            assert bpy.data.objects[nm].hide_render is False, nm
+        assert bpy.data.objects["MSwim_Legs"].hide_render is True
+        assert bpy.data.objects["Marie_Body"].hide_render is True
+        assert bpy.data.objects["Tifa_Body"].hide_render is True
+        assert bpy.data.objects["Human"].hide_render is True
+        assert bpy.data.collections["CV_Marie"].hide_render is True
+        assert bpy.data.collections["CV_MSwim"].hide_render is False
+
+        st_s = bpy.data.objects["MSwim_Legs_Stockings"]
+        sw_m = [m.name for m in bpy.data.objects["MSwim_Swimsuit"].modifiers]
+        assert sw_m[:3] == ["Armature", "CV_FitSub", "CV_PoseClear"], f"MSWIM swimsuit modifier stack: {sw_m}"
+        assert bpy.data.objects["MSwim_Swimsuit"].modifiers["CV_PoseClear"].offset >= 0.003, "MSWIM pose clearance lost"
+        cv.preset = "BLACK_60D"
+        m0 = st_s.active_material.name
+        cv.preset = "PEARL_FLESH"
+        assert st_s.active_material.name != m0, f"MSWIM stocking preset did not change: {m0} -> {st_s.active_material.name}"
+        cv.length = "THIGH"
+        refit = st_s.modifiers.get("RE_Pose_Refit")
+        assert refit is not None and refit.type == "SHRINKWRAP" and refit.offset >= 0.001, \
+            f"MSWIM RE_Pose_Refit clearance lost after length change: {refit and refit.offset}"
+        cv.wet = "WADE"
+        cv.wet = "NONE"
+        cv.length = "PANTYHOSE"
+        cv.preset = "BLACK_60D"
+        # re-silk hoop tension field must exist with thigh > calf gradient (thicker thigh -> more sheer)
+        hs = st_s.data.attributes.get("hoop_strain")
+        assert hs is not None, "MSWIM hoop_strain attribute missing"
+        vals = np.empty(len(st_s.data.vertices), dtype=np.float32)
+        hs.data.foreach_get("value", vals)
+        zs = np.array([v.co.z for v in st_s.data.vertices])
+        thigh = float(vals[(zs > 0.55) & (zs < 0.70)].mean())
+        calf = float(vals[(zs > 0.20) & (zs < 0.35)].mean())
+        assert thigh > calf + 0.2, f"MSWIM hoop_strain gradient too weak: thigh={thigh}, calf={calf}"
+        cv.hoop_gain = 0.7
+        cv.hoop_gain = 0.9
+        for pose in ("idle", "wave", "walk", "recline", "lying"):
+            cv.pose = pose
+            assert active_action_name(bpy.data.objects["MSwim.rig"]) == f"MSwim_{pose}", \
+                f"{pose}: {active_action_name(bpy.data.objects['MSwim.rig'])}"
+            scene.frame_set(scene.frame_start)
+            pts = mesh_points_world(bpy.data.objects["MSwim_Body"])
+            assert np.isfinite(pts).all(), f"NaN body positions in MSWIM {pose}"
+            assert float(pts[:, 2].min()) > -0.2 and float(pts[:, 2].max()) < 2.2, \
+                f"MSWIM body bbox exploded in {pose}: {pts[:, 2].min()}, {pts[:, 2].max()}"
+            pts_s = mesh_points_world(st_s)
+            assert np.isfinite(pts_s).all(), f"NaN stocking positions in MSWIM {pose}"
+            assert float(pts_s[:, 2].max()) < 1.05, f"MSWIM stocking shell escaped in {pose}"
+        cv.character = "MAKEHUMAN"
+        assert bpy.data.collections["CV_MSwim"].hide_render is True
+        assert bpy.data.objects["MSwim_Body"].hide_render is True
+        assert bpy.data.objects["Human"].hide_render is False
+        print("MARIE_SWIM character/stockings/actions/visibility OK")
+
     # 4) Isolated delete/index test in a temporary cache dir (never touches real cache)
     tmpd = Path(tempfile.mkdtemp(prefix="cv_cloth_test_"))
     try:

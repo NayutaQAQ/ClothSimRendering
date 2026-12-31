@@ -12,6 +12,7 @@
 ```text
 ClothSimRendering/
 ├── README.md                         # 本说明
+├── 工作记录.md                       # 项目工作记录（每轮追加更新至尾部）
 ├── .gitignore                        # 本地模型/场景/外部PDF/构建产物忽略规则
 ├── BlenderLab/
 │   ├── README.md
@@ -110,3 +111,7 @@ py -3 scripts/kb.py budget records/run-20261231-01.md 30000 --reason "详实记�
 - `ClothLab/ArtSource/human.glb` 与皮肤贴图为 **MakeHuman / MPFB2 CC0** 资产（另见 `ClothLab/ArtSource/vsim-CREDITS.md` 与 `ClothLab/README.md`）。
 - 外部工具（Blender、re-silk-addon、NeDO）遵循各自官方许可，本仓库不再分发其二进制。
 - 《最终幻想》蒂法、《死或生》玛丽·萝丝、《Stellar Blade》伊芙等角色版权归各自权利人（Square Enix、Koei Tecmo、Shift Up 等）所有。本项目**不分发、不托管**任何相关模型文件、提取模型、打包含其网格/贴图的 `.blend` 或衍生缓存；`characters_disputed/` 与 `characters_local/` 仅存放目录说明文件，本地模型须由使用者自行按当地法律与授权获取并仅限本地学习。
+
+## 二次元模型本地适配补充
+
+- `ClothViewer/scripts/anime_look.py` 与 `ClothViewer/scripts/barefoot_rebuild.py` 提供本地 MMD 模型的二次元材质重建与脱鞋裸足重构能力（仅本地静态渲染学习用；模型本体与 `_work` 渲染产物不入库）。详见 `ClothViewer/README.md` 与 `工作记录.md`。
