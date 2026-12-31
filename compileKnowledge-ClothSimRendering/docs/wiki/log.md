@@ -104,3 +104,8 @@ updated: 2026-11-06
 - 定位旧 `zipper_close` 在 bmesh 重编号后用旧索引做 conform（986 顶点连投 6 次）与贪心桥接扭转导致脚底凸起；记录烘焙误写全部材质黑图、IK 姿态未烘焙掉回绑定姿态、高斯 RBF 偏移超趾半径过冲、Decimate 合并出 31 mm 跨环细边等负结果。
 - 新增 `ClothViewer/scripts/barefoot_rebuild.py`（自标定融球融合 + 封闭体素抛光 + 解析截面袖口贴合 + 单材质 Cycles 烘焙与异常/蓝晕修补 + 原趾甲贴合）；`run_shoesoff.py shorekeeper` 以 BelowNormal 跑通 7 视角约 95 s；正常视角无带印、脚底平滑、五趾蓝甲完整。
 - 新增概念页《沿绑带预切开皮肤的裸足重建与贴图接续》与运行记录 `records/run-20270101-01.md`；`test_viewer.py` 回归通过。详见运行记录。
+
+## [2027-01-01] 02:43 +08:00 | build | 守岸人裸足改用 Screened Poisson 曲面重建
+- 用户复核旧融球版指出脚腕凹凸/脚底不平/脚趾黏连；诊断确认融球叠加场中尺度凸凹与趾缝融合，并记录 2D 投影/耳切/DP 补洞失效（面积 38–45 cm²、长边 44–95 mm）、CC 细分边界卷边、OIDN 灰模假面片、`Image.pixels` sRGB 编码误当线性顶点色等负结果。
+- 重写 `ClothViewer/scripts/barefoot_rebuild.py` 为 open3d Screened Poisson 路线：Phong 镶嵌采样（α=0.75、0.7 mm，每侧 116,759 点）→ Poisson depth=10（每侧约 21.4 万顶点，自动跨缝保留五趾）→ Taubin 12 对 + 贴缝加权拉普拉斯 40 轮 → 解析袖口贴合 → 顶点色转移（自适应重心内缩、sRGB→线性、切口 3.8 mm 窄带内点替换与 12 轮平滑）→ 原趾甲外偏 0.35 mm。
+- `run_shoesoff.py shorekeeper` 7 视角约 80 s 零报错，肤色 p99 与原始一致（`[255,235,229]`）；更新六联总览 `sheet_shorekeeper_barefoot.png` 与 4 模型对比图；新增 `records/run-20270101-02.md`，重写概念页《沿绑带预切开皮肤的裸足重建与贴图接续》；`test_viewer.py` 通过、`kb.py check` 零警告。

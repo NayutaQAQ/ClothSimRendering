@@ -38,7 +38,7 @@
 - `characters_disputed/`：有版权/授权争议的本地人物包（蒂法、玛丽·萝丝，仅本地学习，不提交/不分享；各自子目录有 `SOURCE.md` 与 `manifest.json`）。
 - `validation/`：NeDO / 传统 Cloth 小规模验证脚本与结果（`out/validation_report.json`、`out/validation_sheet.png`）。
 - `CHARACTER_PACKS.md`：人物包目录规范、manifest 字段说明与布料缓存规范。
-- `scripts/`：`build_base.py`（重建基础场景）、`build_viewer.py`（组装 viewer.blend）、`viewer_ui.py`（面板与操作符）、`cloth_backends.py`（NeDO/传统 Cloth 求解与统一 `.pc2` 导出、预滚动过渡）、`cloth_cache.py`（按人物×服装×动作的缓存索引/应用/烘焙编排）、`tifa_pack.py`（蒂法适配器与裙摆拆分）、`marie_pack.py`（玛丽·萝丝适配器与跨源合并）、`pose_lib.py`（世界空间摆姿 + 微动循环）、`cv_props.py`（躺椅/垫子）、`asset_lib.py`/`catalog.py`（资产导入、自动贴合与绑定）、`test_viewer.py`（无头功能测试）、`anime_look.py`（二次元 MMD 材质重建）、`barefoot_rebuild.py`（脱鞋后皮肤片裸足重构）。
+- `scripts/`：`build_base.py`（重建基础场景）、`build_viewer.py`（组装 viewer.blend）、`viewer_ui.py`（面板与操作符）、`cloth_backends.py`（NeDO/传统 Cloth 求解与统一 `.pc2` 导出、预滚动过渡）、`cloth_cache.py`（按人物×服装×动作的缓存索引/应用/烘焙编排）、`tifa_pack.py`（蒂法适配器与裙摆拆分）、`marie_pack.py`（玛丽·萝丝适配器与跨源合并）、`pose_lib.py`（世界空间摆姿 + 微动循环）、`cv_props.py`（躺椅/垫子）、`asset_lib.py`/`catalog.py`（资产导入、自动贴合与绑定）、`test_viewer.py`（无头功能测试）、`anime_look.py`（二次元 MMD 材质重建）、`barefoot_rebuild.py`（脱鞋后皮肤片裸足重构，依赖 open3d）。
 - `renders/`：面板「渲染当前视角」的输出。
 
 ## 重建（可选）
@@ -126,5 +126,5 @@ $bl = 'D:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
 
 - `scripts/anime_look.py`：将 MMD 节点材质重建为二次元平涂材质（Principled BSDF + 少量 Emission）。眼睛采用贴图发光防冲白；皮肤贴图的 alpha 若为遮罩则固定不透明；叠加层名字带 `+`/`hi`/`star` 优先判为贴花层；半透明贴花层通过 `Is Shadow Ray` 不投影阴影，避免胸口/腰侧发褐。
 - 鸣潮系模型眼白/虹膜/高光共面叠层处理经验：不能隐藏眼白背板（会露肤色发粉），而是把虹膜层与高光层提取独立物体并朝镜头前移 1.4–2.2 mm；长离头发同理前移发丝与高光层并隐藏原位高光层。
-- `scripts/barefoot_rebuild.py`：针对凉鞋把皮肤切成多片、脱鞋后留窄条镂空与绑带压痕的情况，提供自包含裸足网格重建（自标定融球融合 + 封闭体素抛光 + 解析截面袖口贴合 + 独立单材质 Cycles 颜色烘焙与异常色块/蓝晕修补 + 原趾甲投影贴合）。输出为静态姿态网格，仅供本地静态离线渲染。完整参数与失败对照见知识库 `records/run-20270101-01.md`。
+- `scripts/barefoot_rebuild.py`：针对凉鞋把皮肤切成多片、脱鞋后留窄条镂空与绑带压痕的情况，提供自包含裸足表面重建：收集脚皮 5 岛 + 小腿低位皮的 `腿` 材质皮肤面 → Phong 镶嵌采样带平滑法线的定向点云 → open3d Screened Poisson 曲面重建（每侧约 21 万顶点，自动桥接全部绑带缝并保留五个独立脚趾）→ 轻度 Taubin + 贴缝加权拉普拉斯整平（消除残留浅沟）→ 解析小腿截面 `r(θ,z)` 袖口贴合与原腿平齐切分 → 顶点色转移（重心 UV 向三角形内部收缩避开切线 AO 暗边、sRGB→线性、贴缝带用最近干净内点肤色替换并平滑）→ 原 12 个趾甲岛沿新表面法线外偏 0.35 mm 贴合。依赖 `open3d`（`pip install open3d`，脚本会自动搜索系统 Python site-packages 并导入）。输出为静态姿态网格，仅供本地静态离线渲染。完整参数、负结果与运行数据见知识库 `records/run-20270101-02.md`（旧融球版见 `records/run-20270101-01.md`）。
 - 使用约定：所有 Blender/Cycles 渲染子进程建议以 Windows `BELOW_NORMAL_PRIORITY_CLASS`（`0x00004000`）启动，避免抢占桌面；下载的 MMD 模型与本地渲染产物放在 `characters_disputed/` 或 `_work/`，已被 `.gitignore` 排除，不提交不分享。

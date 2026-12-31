@@ -114,4 +114,4 @@ py -3 scripts/kb.py budget records/run-20261231-01.md 30000 --reason "详实记�
 
 ## 二次元模型本地适配补充
 
-- `ClothViewer/scripts/anime_look.py` 与 `ClothViewer/scripts/barefoot_rebuild.py` 提供本地 MMD 模型的二次元材质重建与脱鞋裸足重构能力（仅本地静态渲染学习用；模型本体与 `_work` 渲染产物不入库）。详见 `ClothViewer/README.md` 与 `工作记录.md`。
+- `ClothViewer/scripts/anime_look.py` 与 `ClothViewer/scripts/barefoot_rebuild.py` 提供本地 MMD 模型的二次元材质重建与脱鞋裸足重构能力（裸足重构采用 open3d Screened Poisson 曲面重建，需 `pip install open3d`；仅本地静态渲染学习用，模型本体与 `_work` 渲染产物不入库）。详见 `ClothViewer/README.md` 与 `工作记录.md`。
