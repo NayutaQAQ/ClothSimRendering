@@ -199,7 +199,7 @@ def _finish_stocking_surface(stock):
         mods.move(mods.find(smooth.name), len(mods) - 1)
 
 
-def _fit_stocking_foot(stock):
+def _fit_stocking_foot(stock, foot=None):
     """Finish the joined cuff and closed toe cap in the posed surface stack."""
     refit = stock.modifiers["RE_Pose_Refit"]
     cap = stock.vertex_groups[refit.vertex_group]
@@ -249,6 +249,18 @@ def _fit_stocking_foot(stock):
     offset(toe, 0.0012)
     offset(cuff, STOCK_CLEARANCE_M + 0.00015)
     relax(cuff)
+    # The mitten toe cap is excluded from RE_Pose_Refit (to keep fabric out of
+    # the toe gaps), so small Poisson variations in the rebuilt bare foot can
+    # leave part of the cap up to ~1 mm inside the visible toes. Push only the
+    # toe-box vertices back outside the bare foot; other regions are untouched.
+    foot = foot or bpy.data.objects.get("Shore_FootClean")
+    if foot is not None:
+        clear = stock.modifiers.new("CV_ToeClear", "SHRINKWRAP")
+        clear.target = foot
+        clear.wrap_method = "NEAREST_SURFACEPOINT"
+        clear.wrap_mode = "OUTSIDE_SURFACE"
+        clear.offset = 0.0008
+        clear.vertex_group = toe.name
 
 
 def _bridge_stocking_ankle_seams(stock):
@@ -537,7 +549,7 @@ def build_shore_into_scene(src_arm, pack_dir=PACK_DIR, col_name=COL_NAME, hide_i
                                          clearance=STOCK_CLEARANCE_M)
     _bridge_stocking_ankle_seams(stock)
     _finish_stocking_surface(stock)
-    _fit_stocking_foot(stock)
+    _fit_stocking_foot(stock, foot_obj)
     _disable_stocking_damage_artifacts(stock)
     bpy.data.objects.remove(raw, do_unlink=True)
     print("SHORE_STEP resilk", round(time.time() - t0, 1), "s", flush=True)

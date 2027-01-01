@@ -175,7 +175,7 @@ def main():
     exec(compile(ui_src, "viewer_ui.py", "exec"), ns)
     ns["register"]()
 
-    # 6) default selection state: long01 hair + offshoulder_top
+    # 6) default selection state: Marie Rose swimsuit + recline pose, long01 hair + offshoulder_top
     for o in bpy.data.objects:
         if o.name.startswith("Hair_"):
             show = o.name == "Hair_long01"
@@ -191,16 +191,20 @@ def main():
                 o.hide_set(not show)
             except Exception:
                 pass
-    # camera default
-    scene.cv.character = "MAKEHUMAN"
-    scene.cv.cam = "full"
+    # default character/pose: Marie Rose swimsuit + lying-on-side (recline)
+    scene.cv.character = "MARIE_SWIM"
+    scene.cv.preset = "BLACK_60D"
+    scene.cv.denier = 60.0
     scene.cv.hair = "long01"
     scene.cv.top = "offshoulder_top"
-    scene.cv.pose = "idle"
+    scene.cv.pose = "recline"
+    scene.cv.cam = "recline_front"
     scene.cv.cloth_garment = "none"
     scene.cv.cloth_use_cache = True
     try:
         ns["_apply_character_visibility"](scene)
+        ns["on_pose"](scene, None)
+        ns["on_preset"](scene.cv, None)
     except Exception as e:
         print("CV visibility init:", e)
     # pack all textures (asset images come from _downloads; viewer.blend must be self-contained)

@@ -120,3 +120,8 @@ updated: 2026-11-06
 - 重建 viewer.blend 零报错、`test_viewer.py` 全通过；黑丝/白丝/马油黑与 idle/walk/recline/lying 特写复核斜向褶皱消失，对比图 `ClothViewer/_work/shore_stocking_fix/sheet_before_after.png`；详实复盘见 `records/run-20270101-04.md`。
 - 2027-01-01 18:28：守岸人脚部新增 k=4 局部权重混合、脚踝开放环桥接，并关闭撕裂/抽丝材质输入；Blender 全量构建成功，近景残留暗线与受压褶皱如实记录在 `records/run-20270101-05.md`。
 - 2027-01-01 19:40：为守岸人丝袜投影目标增加一级 Catmull-Clark 细分。clay 对照显示半躺姿势环形投影台阶明显减少；躺姿残留横褶皱记录在 `records/run-20270101-06.md`。
+
+## [2027-01-02] 02:43 +08:00 | build | 查看器丝袜 30D/45D 预设、丹尼尔滑块与默认角色姿势
+- 确认插件仅 9 个固定材质预设但支持 5–200D 丹尼尔输入；`viewer_ui.py` 新增 `PRESET_MAP`（黑丝 30/45 映射 `BLACK_60D` 基底、白丝 30/45 映射 `WHITE_15D` 基底）与 `BLACK_30D/BLACK_45D/WHITE_30D/WHITE_45D` 预设，面板加独立「丹尼尔」滑块，调用插件 `set_denier` 并在切预设/湿润/袜长时显式写回（共享材质不自动重置）；渔网自动禁用。
+- 默认角色改为玛丽·萝丝·泳装 `MARIE_SWIM`、默认姿势改为半躺 `recline`（同步 `build_viewer.py` 保存状态）。
+- 重建 `viewer.blend` 零报错；全量重建后 `SHORE` 脚趾包边因泊松数值微差出现最多约 0.94 mm 浅穿模，新增 `CV_ToeClear`（仅 `CV_ToeBox`，`OUTSIDE_SURFACE` 0.8 mm）并在现存工程补齐；`test_viewer.py` 全通过（含丹尼尔与默认状态断言）；渲染 `_work/denier_check/sheet_denier.png` 与默认状态图确认；复盘见 `records/run-20270102-01.md`。

@@ -100,7 +100,31 @@ PRESET_ITEMS = [
     ("PEARL_FLESH", "珠光肉丝", ""),
     ("OIL_BLACK", "马油黑丝", ""),
     ("OIL_FLESH", "马油肉丝", ""),
+    # 追加在末尾：前 9 项索引与旧 viewer.blend 保存值保持稳定
+    ("BLACK_30D", "黑丝 30D", ""),
+    ("BLACK_45D", "黑丝 45D", ""),
+    ("WHITE_30D", "白丝 30D", ""),
+    ("WHITE_45D", "白丝 45D", ""),
 ]
+# 插件只认内置基础预设枚举，丹尼尔（Denier，纤维粗细单位）另行写入共享的着色器节点。
+# 项目预设 -> (插件基础预设, 默认丹尼尔)；None 表示该基础预设没有丹尼尔输入（如渔网）。
+PRESET_MAP = {
+    "BLACK_60D": ("BLACK_60D", 60.0),
+    "WHITE_15D": ("WHITE_15D", 15.0),
+    "WHITE_60D": ("WHITE_60D", 60.0),
+    "MATTE_FLESH": ("MATTE_FLESH", 20.0),
+    "FISHNET": ("FISHNET", None),
+    "PEARL_BLACK": ("PEARL_BLACK", 30.0),
+    "PEARL_FLESH": ("PEARL_FLESH", 17.0),
+    "OIL_BLACK": ("OIL_BLACK", 24.0),
+    "OIL_FLESH": ("OIL_FLESH", 15.0),
+    # 30D/45D 沿用对应基础预设的材质参数，仅改丹尼尔厚度
+    "BLACK_30D": ("BLACK_60D", 30.0),
+    "BLACK_45D": ("BLACK_60D", 45.0),
+    "WHITE_30D": ("WHITE_15D", 30.0),
+    "WHITE_45D": ("WHITE_15D", 45.0),
+}
+DENIER_INPUT = "丹尼尔厚度 (D)"
 LENGTH_ITEMS = [("PANTYHOSE", "连裤袜", ""), ("THIGH", "过膝袜", ""), ("KNEE", "及膝袜", "")]
 WET_ITEMS = [("NONE", "干燥", ""), ("WADE", "涉水", ""), ("RAIN", "雨淋", ""), ("SPLASH", "水花", "")]
 POSE_ITEMS = [
@@ -124,7 +148,7 @@ TOP_ITEMS = [
 
 
 def _char(scene):
-    return getattr(scene.cv, "character", "MAKEHUMAN")
+    return getattr(scene.cv, "character", "MARIE_SWIM")
 
 
 def _is_tifa(scene):
@@ -238,15 +262,56 @@ def _refresh_overrides():
     _ensure_stock_clearance(stock)
 
 
+def _stock_shader_node(obj):
+    """Return the re-silk shader group node of the stocking's active material."""
+    mat = obj.active_material if obj else None
+    if not mat or not mat.use_nodes or not mat.node_tree:
+        return None
+    for n in mat.node_tree.nodes:
+        if n.type == "GROUP" and n.inputs:
+            if DENIER_INPUT in n.inputs:
+                return n
+    return None
+
+
+def _apply_denier(stock, denier):
+    """Write denier through the addon operator (also syncs toe piping material)."""
+    if _stock_shader_node(stock) is None:
+        return False
+    value = max(5.0, min(200.0, float(denier)))
+    try:
+        with _override(stock):
+            res = bpy.ops.cyrene_silk.set_denier(denier=value)
+        if "FINISHED" in res:
+            return True
+    except Exception as e:
+        print("CV set_denier operator error:", e)
+    node = _stock_shader_node(stock)
+    if node is not None:
+        node.inputs[DENIER_INPUT].default_value = value
+        return True
+    return False
+
+
+def _preset_base_denier(preset_key):
+    return PRESET_MAP.get(preset_key, (preset_key, None))
+
+
 def _apply_wet():
     scene = bpy.context.scene
     stock = _stock(scene)
+    if not stock:
+        return
     wet = scene.cv.wet
+    base, _ = _preset_base_denier(scene.cv.preset)
     with _override(stock):
         if wet == "NONE":
-            bpy.ops.cyrene_silk.switch_preset(preset=scene.cv.preset)
+            bpy.ops.cyrene_silk.switch_preset(preset=base)
         else:
             bpy.ops.cyrene_silk.apply_wet_preset(preset=wet)
+    if wet == "NONE":
+        # 共享材质切换基础预设不会重置节点输入，这里显式写回当前丹尼尔
+        _apply_denier(stock, scene.cv.denier)
     _refresh_overrides()
 
 
@@ -255,14 +320,32 @@ def on_preset(self, _ctx):
     stock = _stock(scene)
     if not stock:
         return
+    base, denier = _preset_base_denier(scene.cv.preset)
     try:
         with _override(stock):
-            bpy.ops.cyrene_silk.switch_preset(preset=scene.cv.preset)
+            bpy.ops.cyrene_silk.switch_preset(preset=base)
+        if denier is not None:
+            with _callback_guard():
+                scene.cv.denier = float(denier)
+            _apply_denier(stock, denier)
         _refresh_overrides()
         if scene.cv.wet != "NONE":
             _apply_wet()
     except Exception as e:
         print("CV preset error:", e)
+
+
+def on_denier(self, _ctx):
+    if _UI_GUARD[0]:
+        return
+    scene = self.id_data
+    stock = _stock(scene)
+    if not stock:
+        return
+    try:
+        _apply_denier(stock, scene.cv.denier)
+    except Exception as e:
+        print("CV denier error:", e)
 
 
 def on_length(self, _ctx):
@@ -370,7 +453,7 @@ def on_top(self, _ctx):
 
 def _cloth_garment_items(self, context):
     scene = context.scene if context is not None and getattr(context, "scene", None) is not None else bpy.context.scene
-    char = getattr(self, "character", "MAKEHUMAN")
+    char = getattr(self, "character", "MARIE_SWIM")
     return cloth_cache.garment_choices(scene, char)
 
 
@@ -449,18 +532,22 @@ def on_cam(self, _ctx):
 
 
 class CV_PG(bpy.types.PropertyGroup):
-    character: bpy.props.EnumProperty(name="人物", items=CHAR_ITEMS, default="MAKEHUMAN", update=on_character)
+    character: bpy.props.EnumProperty(name="人物", items=CHAR_ITEMS, default="MARIE_SWIM", update=on_character)
     preset: bpy.props.EnumProperty(name="丝袜预设", items=PRESET_ITEMS, default="BLACK_60D", update=on_preset)
+    denier: bpy.props.FloatProperty(name="丹尼尔 (D)", default=60.0, min=5.0, max=200.0,
+                                    soft_min=5.0, soft_max=120.0, step=1.0, precision=0,
+                                    description="丝袜纤维粗细（丹尼尔）：数值越大越厚实不透；切换丝袜预设时套用该预设默认值，可再手动覆盖",
+                                    update=on_denier)
     length: bpy.props.EnumProperty(name="袜长", items=LENGTH_ITEMS, default="PANTYHOSE", update=on_length)
     wet: bpy.props.EnumProperty(name="湿润", items=WET_ITEMS, default="NONE", update=on_wet)
     hoop_gain: bpy.props.FloatProperty(name="腿部张力透肤", default=0.9, min=0.0, max=1.5, soft_min=0.0, soft_max=1.2,
                                        update=on_hoop)
-    pose: bpy.props.EnumProperty(name="动作", items=POSE_ITEMS, default="idle", update=on_pose)
+    pose: bpy.props.EnumProperty(name="动作", items=POSE_ITEMS, default="recline", update=on_pose)
     hair: bpy.props.EnumProperty(name="发型", items=[("NONE", "无", "")] + [(k, k, "") for k in ("long01", "ponytail01", "blunt_bob", "twintails")],
                                  default="long01", update=on_hair)
     top: bpy.props.EnumProperty(name="上衣", items=[("NONE", "无", "")] + TOP_ITEMS,
                                 default="offshoulder_top", update=on_top)
-    cam: bpy.props.EnumProperty(name="机位", items=[(k, k, "") for k in CAMS], default="full", update=on_cam)
+    cam: bpy.props.EnumProperty(name="机位", items=[(k, k, "") for k in CAMS], default="recline_front", update=on_cam)
     cloth_garment: bpy.props.EnumProperty(name="布料服装", items=_cloth_garment_items, update=on_cloth_garment)
     cloth_use_cache: bpy.props.BoolProperty(name="启用布料缓存", default=True, update=on_cloth_cache_toggle)
 
@@ -608,6 +695,9 @@ class CV_PT_panel(bpy.types.Panel):
         box = layout.box()
         box.label(text="丝袜", icon="MATERIAL")
         box.prop(cv, "preset", text="类型")
+        den_row = box.row(align=True)
+        den_row.enabled = cv.preset != "FISHNET"
+        den_row.prop(cv, "denier", text="丹尼尔", slider=True)
         box.prop(cv, "length", text="袜长")
         box.prop(cv, "wet", text="湿润")
         box.prop(cv, "hoop_gain", text="腿部张力透肤", slider=True)

@@ -74,6 +74,14 @@ def main():
     assert hasattr(scene, "cv"), "scene.cv missing"
     cv = scene.cv
 
+    # 0) saved default character/pose (set by build_viewer.py): Marie Rose swimsuit + recline
+    if bpy.data.objects.get("MSwim.rig"):
+        assert cv.character == "MARIE_SWIM", f"default character = {cv.character}"
+        assert cv.pose == "recline", f"default pose = {cv.pose}"
+        assert active_action_name(bpy.data.objects["MSwim.rig"]) == "MSwim_recline", \
+            f"default action = {active_action_name(bpy.data.objects['MSwim.rig'])}"
+        print("DEFAULTS OK: character=MARIE_SWIM pose=recline")
+
     # 1) MakeHuman stockings & pose basics
     cv.character = "MAKEHUMAN"
     cv.preset = "BLACK_60D"
@@ -93,6 +101,53 @@ def main():
     assert active_action_name(bpy.data.objects["Human.rig"]) == "recline"
     cv.pose = "idle"
     print("MAKEHUMAN basic OK")
+
+    # 1b) Project-level denier map (30D/45D presets) + manual denier slider
+    def shader_denier(obj):
+        mat = obj.active_material
+        for n in mat.node_tree.nodes:
+            if n.type == "GROUP" and "丹尼尔厚度 (D)" in n.inputs:
+                return float(n.inputs["丹尼尔厚度 (D)"].default_value)
+        return None
+
+    st_d = bpy.data.objects["Human_Legs_Stockings"]
+    cv.preset = "BLACK_60D"
+    assert st_d.active_material.name == "M_黑丝_60D_Cycles", st_d.active_material.name
+    assert abs(cv.denier - 60.0) < 1e-4 and abs(shader_denier(st_d) - 60.0) < 1e-4
+    cv.preset = "BLACK_30D"
+    assert st_d.active_material.name == "M_黑丝_60D_Cycles", st_d.active_material.name
+    assert abs(cv.denier - 30.0) < 1e-4 and abs(shader_denier(st_d) - 30.0) < 1e-4, \
+        f"BLACK_30D denier: cv={cv.denier} mat={shader_denier(st_d)}"
+    cv.preset = "BLACK_45D"
+    assert st_d.active_material.name == "M_黑丝_60D_Cycles"
+    assert abs(cv.denier - 45.0) < 1e-4 and abs(shader_denier(st_d) - 45.0) < 1e-4
+    cv.preset = "WHITE_30D"
+    assert st_d.active_material.name == "M_白丝_15D_Cycles", st_d.active_material.name
+    assert abs(cv.denier - 30.0) < 1e-4 and abs(shader_denier(st_d) - 30.0) < 1e-4
+    cv.preset = "WHITE_45D"
+    assert st_d.active_material.name == "M_白丝_15D_Cycles"
+    assert abs(cv.denier - 45.0) < 1e-4 and abs(shader_denier(st_d) - 45.0) < 1e-4
+    # switching back restores that preset's own default denier (shared material is not reset by addon)
+    cv.preset = "BLACK_60D"
+    assert abs(cv.denier - 60.0) < 1e-4 and abs(shader_denier(st_d) - 60.0) < 1e-4
+    # manual override through the denier slider
+    cv.denier = 35.0
+    assert abs(shader_denier(st_d) - 35.0) < 1e-4
+    # wet / length toggles must keep the manual denier
+    cv.wet = "WADE"
+    assert abs(shader_denier(st_d) - 35.0) < 1e-4, f"wet reset denier: {shader_denier(st_d)}"
+    cv.wet = "NONE"
+    assert abs(shader_denier(st_d) - 35.0) < 1e-4, f"dry reset denier: {shader_denier(st_d)}"
+    cv.length = "THIGH"
+    cv.length = "PANTYHOSE"
+    assert abs(shader_denier(st_d) - 35.0) < 1e-4
+    # fishnet has no denier socket: changing slider must be a harmless no-op
+    cv.preset = "FISHNET"
+    assert shader_denier(st_d) is None
+    cv.denier = 40.0
+    cv.preset = "BLACK_60D"
+    assert abs(cv.denier - 60.0) < 1e-4 and abs(shader_denier(st_d) - 60.0) < 1e-4
+    print("DENIER presets (30D/45D) + slider OK")
 
     # 2) Tifa character + stockings + actions
     if bpy.data.objects.get("Tifa.rig"):
