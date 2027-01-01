@@ -752,3 +752,89 @@ def build_clean_foot(obj, hide_spec_path, join_z=0.205, cuff_top=None, verbose=T
         bpy.data.meshes.remove(old_me)
 
     return [fobj, nail_obj]
+
+
+# ----------------------------------------------------------------------------- uniform stocking target
+def make_stocking_target(foot_obj, body_obj, join_z=0.205, voxel=0.0020, depth=7,
+                         taubin_iters=32, body_top_z=0.95, verbose=True):
+    """Build a uniform, smooth leg+foot target mesh for re-silk stocking generation.
+
+    QEM COLLAPSE decimation on the high-resolution Poisson foot creates 23-41 mm long sliver
+    edges across the ankle/instep. Under sheer dark stockings those chords show up as hard
+    diagonal grooves even though the bare foot itself is smooth. Instead, uniformly resample
+    the smooth bare foot (2 mm voxel down-sample -> Screened Poisson -> Taubin fairing) so
+    every edge stays ~2-3 mm and follows the true surface, then join it with the original
+    lower-leg skin. Vertex weights are transferred by the caller from the original rig mesh.
+    """
+    o3d = _load_open3d()
+    me = foot_obj.data
+    V0 = np.array([tuple(v.co) for v in me.vertices], dtype=np.float64)
+    N0 = np.array([tuple(v.normal) for v in me.vertices], dtype=np.float64)
+    pcd = o3d.geometry.PointCloud()
+    pcd.points = o3d.utility.Vector3dVector(V0)
+    pcd.normals = o3d.utility.Vector3dVector(N0)
+    ds = pcd.voxel_down_sample(voxel_size=voxel)
+    pm, _dens = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(
+        ds, depth=depth, width=0, scale=1.1, linear_fit=False)
+    V = np.asarray(pm.vertices, dtype=np.float64)
+    F = np.asarray(pm.triangles, dtype=np.int64)
+    keep = V[:, 2] <= join_z + 0.002
+    sel = np.where(keep[F].all(axis=1))[0]
+    used = np.unique(F[sel])
+    remap = np.full(len(V), -1, dtype=np.int64)
+    remap[used] = np.arange(len(used))
+    V = V[used]
+    F = remap[F[sel]]
+    V = _taubin_np(V, F, iters=taubin_iters, lam=0.5, mu=-0.53)
+    if verbose:
+        print(f"STOCK_TARGET uniform_foot verts={len(V)} faces={len(F)} "
+              f"voxel={voxel*1000:.1f}mm depth={depth} taubin={taubin_iters}", flush=True)
+
+    fme = bpy.data.meshes.new("CV_StockingFootTmp")
+    fme.from_pydata(V.tolist(), [], F.tolist())
+    fme.update()
+    for p in fme.polygons:
+        p.use_smooth = True
+    fobj = bpy.data.objects.new("CV_StockingFootTmp", fme)
+    bpy.context.scene.collection.objects.link(fobj)
+    fobj.matrix_world = foot_obj.matrix_world.copy()
+
+    legs = body_obj.copy()
+    legs.data = body_obj.data.copy()
+    legs.name = "CV_StockingTarget"
+    legs.data.name = "CV_StockingTarget"
+    bpy.context.scene.collection.objects.link(legs)
+    leg_mi = {i for i, m in enumerate(legs.data.materials) if m and m.name == "腿"}
+    bm = bmesh.new()
+    bm.from_mesh(legs.data)
+    bm.faces.ensure_lookup_table()
+    dels = [f for f in bm.faces
+            if f.material_index not in leg_mi or f.calc_center_median().z > body_top_z]
+    if dels:
+        bmesh.ops.delete(bm, geom=dels, context="FACES")
+        loose = [v for v in bm.verts if not v.link_faces]
+        if loose:
+            bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    bm.to_mesh(legs.data)
+    bm.free()
+    legs.data.update()
+
+    # Ensure both objects are selectable even when their source character is hidden
+    for o in (legs, fobj):
+        o.hide_viewport = False
+        o.hide_render = False
+        try:
+            o.hide_set(False)
+        except Exception:
+            pass
+    for o in bpy.data.objects:
+        o.select_set(False)
+    legs.select_set(True)
+    fobj.select_set(True)
+    bpy.context.view_layer.objects.active = legs
+    bpy.ops.object.join()
+    for m in list(legs.modifiers):
+        legs.modifiers.remove(m)
+    if verbose:
+        print(f"STOCK_TARGET joined verts={len(legs.data.vertices)}", flush=True)
+    return legs

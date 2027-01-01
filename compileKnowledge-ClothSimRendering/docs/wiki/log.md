@@ -113,3 +113,8 @@ updated: 2026-11-06
 ## [2027-01-01] 04:20 +08:00 | build | 查看器接入玛丽·萝丝比基尼与守岸人泊松裸足
 - 新增 `scripts/marie_bikini_pack.py`（候选清单第三个 PRLB_bikini_29k，20 骨、比基尼防穿模、5 动作、re-silk 丝袜）与 `scripts/shorekeeper_pack.py`（泊松裸足 + MMD 权重迁移 + 清 IK + 髋部定位与 MMD 真实父链的动作重定向 + 丝袜目标 0.14 QEM 减面），共抽 `scripts/resilk_helper.py` 与 `scripts/eye_patch.py`。
 - 注册 `MBIKINI`/`SHORE` 到 `build_viewer.py`、`viewer_ui.py`、`cloth_cache.py`、`test_viewer.py`；`build_viewer.py` 重建 viewer.blend 228s 零报错；`test_viewer.py` 全通过；13 张多动作/多丝袜方案渲染核对无穿模、裸足平滑五趾分离蓝甲完整；记录负结果与修复见 `records/run-20270101-03.md`。
+
+## [2027-01-01] 14:02 +08:00 | build | 守岸人丝袜下脚踝脚背坑洼修复
+- 量化定位：裸足角度起伏 p90 仅 1.15°，但 0.14 QEM 减面后的丝袜目标在脚踝/脚背出现 23–41 mm 长条三角面、角度起伏 p90 达 24.05°，被半透明黑丝高光放大为斜向坑洼。
+- `barefoot_rebuild.py` 新增 `make_stocking_target()`（2 mm 体素下采样 + Poisson depth=7 + Taubin 32，26,793 顶点均匀目标），`shorekeeper_pack.py` 改用它并从原 PMX 迁移蒙皮权重；可见裸足 42.9 万顶点不减面，re-silk 壳 26,983 顶点 / 40.8 s。
+- 重建 viewer.blend 零报错、`test_viewer.py` 全通过；黑丝/白丝/马油黑与 idle/walk/recline/lying 特写复核斜向褶皱消失，对比图 `ClothViewer/_work/shore_stocking_fix/sheet_before_after.png`；详实复盘见 `records/run-20270101-04.md`。

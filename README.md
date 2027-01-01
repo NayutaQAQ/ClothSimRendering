@@ -116,3 +116,4 @@ py -3 scripts/kb.py budget records/run-20261231-01.md 30000 --reason "详实记�
 
 - `ClothViewer/scripts/anime_look.py` 与 `ClothViewer/scripts/barefoot_rebuild.py` 提供本地 MMD 模型的二次元材质重建与脱鞋裸足重构能力（裸足重构采用 open3d Screened Poisson 曲面重建，需 `pip install open3d`；仅本地静态渲染学习用，模型本体与 `_work` 渲染产物不入库）。详见 `ClothViewer/README.md` 与 `工作记录.md`。
 - 面板「人物」新增两个本地人物包：玛丽·萝丝比基尼（第三个 rigmodels 候选 PRLB）与守岸人泊松裸足版，均支持 5 个动作与全套 re-silk 丝袜方案（预设/袜长/湿润/张力）；守岸人包把静态泊松裸足迁移 MMD 蒙皮权重并接入可动骨架，代码见 `ClothViewer/scripts/marie_bikini_pack.py`、`shorekeeper_pack.py`、`resilk_helper.py`。
+- 守岸人丝袜贴合目标由 `barefoot_rebuild.make_stocking_target()` 生成：对高精度裸足做 2 mm 体素下采样 + Screened Poisson + Taubin 整平，得到边长均匀的贴合网格，避免 QEM 减面的长条三角面在黑丝/白丝下形成斜向坑洼；可见裸足保持约 42.9 万顶点不减面。

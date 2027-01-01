@@ -13,7 +13,8 @@
   （裙摆、飘带、头发辅助骨自动跟随）；
 - 清除 MMD IK 约束后，把 MakeHuman 的 5 个动作以「旋转增量」重定向到 20 根核心 MMD 骨：
   腿部映射到实际驱动腿部皮肤的 D 链（`足D/ひざD/足首D/足先EX`），躯干根节点映射到 `センター`；
-- 由主体 `腿` 面 + 裸足裁切合并出 `Shore_Legs`，用 re-silk 生成 `Shore_Legs_Stockings`。
+- 由主体 `腿` 面 + 2 mm 均匀重采样裸足合并出 `Shore_Legs`，用 re-silk 生成 `Shore_Legs_Stockings`
+  （避免 QEM 减面的长条三角面在黑丝下形成斜向坑洼）。
 
 对象统一以 `Shore` 开头；骨架对象名 `Shore.rig`，动作前缀 `Shore_`。
 """
@@ -23,7 +24,6 @@ import sys
 import time
 from pathlib import Path
 
-import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector, kdtree
@@ -123,21 +123,6 @@ def _transfer_weights(raw_obj, raw_pos, target, arm, k=1):
         mod = target.modifiers.new("Armature", "ARMATURE")
         mod.object = arm
     return nvert
-
-
-def _delete_faces(obj, predicate):
-    bm = bmesh.new()
-    bm.from_mesh(obj.data)
-    bm.faces.ensure_lookup_table()
-    dels = [f for f in bm.faces if predicate(f)]
-    if dels:
-        bmesh.ops.delete(bm, geom=dels, context="FACES")
-        loose = [v for v in bm.verts if not v.link_faces]
-        if loose:
-            bmesh.ops.delete(bm, geom=loose, context="VERTS")
-    bm.to_mesh(obj.data)
-    bm.free()
-    obj.data.update()
 
 
 def _retarget_shore_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "recline", "lying"),
@@ -329,8 +314,12 @@ def build_shore_into_scene(src_arm, pack_dir=PACK_DIR, col_name=COL_NAME, hide_i
 
     print("SHORE_STEP weights", round(time.time() - t0, 1), "s", flush=True)
     t0 = time.time()
-    # Remove original PMX mesh (weights already transferred); keep raw data only until done
-    bpy.data.objects.remove(raw, do_unlink=True)
+    # Keep raw PMX mesh alive until the stocking target weights are transferred too
+    raw.hide_render = True
+    try:
+        raw.hide_set(True)
+    except Exception:
+        pass
     for m in list(work.data.materials):
         if m and m.name.startswith("HIDE_ISL_T"):
             pass
@@ -338,39 +327,18 @@ def build_shore_into_scene(src_arm, pack_dir=PACK_DIR, col_name=COL_NAME, hide_i
     tifa_pack._move_to_collection(foot_obj, col)
     tifa_pack._move_to_collection(nail_obj, col)
 
-    # Legs target for re-silk: original lower leg skin (腿 material, z<0.95) + trimmed barefoot cuff
-    legs = work.copy()
-    legs.data = work.data.copy()
+    # Legs target for re-silk: original lower leg skin + uniformly resampled smooth barefoot.
+    # QEM COLLAPSE decimation produced 23-41 mm chords across the ankle/instep that showed up as
+    # hard diagonal grooves under sheer black stockings; uniform 2 mm Poisson resampling keeps
+    # every edge short and follows the true smooth surface while staying fast for re-silk.
+    legs = barefoot_rebuild.make_stocking_target(foot_obj, work, JOIN_Z)
     legs.name = "Shore_Legs"
-    col.objects.link(legs)
-    leg_mi = {i for i, m in enumerate(legs.data.materials) if m and m.name == "腿"}
-    _delete_faces(legs, lambda f: f.material_index not in leg_mi or f.calc_center_median().z > 0.95)
-    foot_part = foot_obj.copy()
-    foot_part.data = foot_obj.data.copy()
-    foot_part.name = "Shore_LegsFootTmp"
-    col.objects.link(foot_part)
-    _delete_faces(foot_part, lambda f: f.calc_center_median().z > JOIN_Z + 0.002)
-    for o in bpy.data.objects:
-        o.select_set(False)
-    legs.select_set(True)
-    foot_part.select_set(True)
-    bpy.context.view_layer.objects.active = legs
-    bpy.ops.object.join()
-    # re-silk 的内部几何处理约随顶点数超线性增长；可见裸足保持 42 万高精度，
-    # 仅用于丝袜贴合的腿部目标网格做 QEM 减面到 ~4.3 万顶点（形状与蒙皮权重均保留）。
-    for m in list(legs.modifiers):
-        legs.modifiers.remove(m)
-    for o in bpy.data.objects:
-        o.select_set(False)
-    legs.select_set(True)
-    bpy.context.view_layer.objects.active = legs
-    dec = legs.modifiers.new("CV_StockingDecimate", "DECIMATE")
-    dec.decimate_type = "COLLAPSE"
-    dec.ratio = 0.14
-    bpy.ops.object.modifier_apply(modifier=dec.name)
-    print("SHORE_STEP legs_decimated", len(legs.data.vertices), "verts", flush=True)
+    legs.data.name = "Shore_Legs"
+    tifa_pack._move_to_collection(legs, col)
+    _transfer_weights(raw, raw_pos, legs, arm, k=1)
     stock = resilk_helper.make_stockings(legs, col, arm, STOCK_NAME,
                                          clearance=STOCK_CLEARANCE_M)
+    bpy.data.objects.remove(raw, do_unlink=True)
     print("SHORE_STEP resilk", round(time.time() - t0, 1), "s", flush=True)
     t0 = time.time()
 
