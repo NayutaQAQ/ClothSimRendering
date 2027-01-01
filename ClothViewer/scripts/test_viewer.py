@@ -12,6 +12,7 @@ from pathlib import Path
 
 import bpy
 import numpy as np
+from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT / "ClothViewer" / "_work"
@@ -48,6 +49,13 @@ def check_ankle_surface(stock, arm, pose):
     mesh.edges.foreach_get("vertices", edges.ravel())
     strain = np.empty(len(points), dtype=np.float32)
     mesh.attributes["knee_stretch"].data.foreach_get("value", strain)
+    if pose == "idle":
+        # The foot/calf bridge sits above the ankle bone, outside the
+        # 58 mm region checked below. Folded bridge faces produce a bright rim.
+        band = np.abs(points[:, 2] - 0.205) < 0.012
+        i, j = edges[band[edges].all(axis=1)].T
+        dots = np.sum(normals[i] * normals[j], axis=1)
+        assert np.percentile(dots, 1) > np.cos(np.deg2rad(15)), "Folded calf seam"
     for side in ("L", "R"):
         center = stock.matrix_world.inverted() @ arm.matrix_world @ arm.pose.bones["足首D." + side].head
         mask = np.linalg.norm(points - np.array(center), axis=1) < 0.058
@@ -351,8 +359,13 @@ def main():
             assert np.isfinite(pts).all(), f"NaN barefoot positions in SHORE {pose}"
             assert float(pts[:, 2].min()) > -0.6 and float(pts[:, 2].max()) < 1.6, \
                 f"SHORE barefoot bbox exploded in {pose}: {pts[:, 2].min()}, {pts[:, 2].max()}"
-            if pose in ("recline", "lying"):
+            if pose in ("idle", "recline", "lying"):
                 check_ankle_surface(st_sh, bpy.data.objects["Shore.rig"], pose)
+                dg = bpy.context.evaluated_depsgraph_get()
+                shell = BVHTree.FromObject(st_sh, dg)
+                for name in ("Shore_FootClean", "Shore_FootNails"):
+                    surface = BVHTree.FromObject(bpy.data.objects[name], dg)
+                    assert not shell.overlap(surface), f"Stocking intersects {name} in {pose}"
         cv.character = "MAKEHUMAN"
         assert bpy.data.collections["CV_Shore"].hide_render is True
         assert bpy.data.objects["Shore_FootClean"].hide_render is True

@@ -199,6 +199,58 @@ def _finish_stocking_surface(stock):
         mods.move(mods.find(smooth.name), len(mods) - 1)
 
 
+def _fit_stocking_foot(stock):
+    """Finish the joined cuff and closed toe cap in the posed surface stack."""
+    refit = stock.modifiers["RE_Pose_Refit"]
+    cap = stock.vertex_groups[refit.vertex_group]
+    # The original inverted mask keeps the fabric out of the toe gaps.
+    # Extend that exclusion at the cuff without modifying the addon's cap.
+    exclusions = stock.vertex_groups.new(name="CV_RefitExclusions")
+    cuff = stock.vertex_groups.new(name="CV_CalfJoin")
+    toe = stock.vertex_groups.new(name="CV_ToeBox")
+    for v in stock.data.vertices:
+        x, y, z = v.co
+        # The resampled foot extends 2 mm past the calf cut. Advance the
+        # planar calf rim along its taper so the bridge cannot double back.
+        if abs(z - JOIN_Z) < 1e-6:
+            v.co.z += 0.007
+            v.co.x += (x - np.copysign(0.090, x)) * 0.024
+            v.co.y += (y - 0.067) * 0.024 + 0.0005
+        w = max(0., min(1., (z - JOIN_Z + 0.047) / 0.032, (JOIN_Z + 0.073 - z) / 0.040))
+        if w:
+            cuff.add([v.index], w, "REPLACE")
+        cap_weight = next((g.weight for g in v.groups if g.group == cap.index), 0.)
+        if w or cap_weight:
+            exclusions.add([v.index], max(w, cap_weight), "REPLACE")
+        t = min(1., (0.015 - y) / 0.035, (0.077 - z) / 0.027)
+        if t > 0:
+            toe.add([v.index], t, "REPLACE")
+    stock.data.update()
+    refit.vertex_group = exclusions.name
+    refit.invert_vertex_group = True
+
+    def relax(group):
+        mod = stock.modifiers.new(group.name + "Smooth", "CORRECTIVE_SMOOTH")
+        mod.vertex_group = group.name
+        mod.use_only_smooth = True
+        mod.smooth_type = "LENGTH_WEIGHTED"
+        mod.iterations = 12
+        mod.factor = 0.75
+
+    def offset(group, distance):
+        mod = stock.modifiers.new(group.name + "Clearance", "DISPLACE")
+        mod.vertex_group = group.name
+        mod.mid_level = 0.
+        mod.strength = distance
+
+    # Relax concave toe folds before offsetting along their normals. On
+    # the bridge restore the excluded refit offset first, then fair the rim.
+    relax(toe)
+    offset(toe, 0.0012)
+    offset(cuff, STOCK_CLEARANCE_M + 0.00015)
+    relax(cuff)
+
+
 def _bridge_stocking_ankle_seams(stock):
     """Bridge the two open ankle rings left by the foot/calf join.
 
@@ -485,6 +537,7 @@ def build_shore_into_scene(src_arm, pack_dir=PACK_DIR, col_name=COL_NAME, hide_i
                                          clearance=STOCK_CLEARANCE_M)
     _bridge_stocking_ankle_seams(stock)
     _finish_stocking_surface(stock)
+    _fit_stocking_foot(stock)
     _disable_stocking_damage_artifacts(stock)
     bpy.data.objects.remove(raw, do_unlink=True)
     print("SHORE_STEP resilk", round(time.time() - t0, 1), "s", flush=True)
