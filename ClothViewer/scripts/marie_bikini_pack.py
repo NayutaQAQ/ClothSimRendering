@@ -90,6 +90,68 @@ def make_mbikini_legs(body, col):
     return legs
 
 
+def _shape_leg_weights(obj, arm):
+    """Localize knee flexion and anchor the waist to the pelvis in rest space."""
+    def ramp(x):
+        t = min(1., max(0., x))
+        return t * t * (3 - 2 * t)
+
+    for v in obj.data.vertices:
+        x, y, z = v.co
+        if not 0.22 < z < 0.94 or abs(x) > 0.34:
+            continue
+        side = "l" if x > 0 else "r"
+        thigh, calf = "thigh_" + side, "calf_" + side
+        bone = arm.data.bones[thigh]
+        # Measure along the splayed leg, not along the global vertical.
+        up = (bone.head_local - bone.tail_local).normalized()
+        above_knee = (v.co - bone.tail_local).dot(up)
+        knee = ramp((above_knee + 0.085) / 0.17)
+        # Leave the rear of the pelvis more firmly attached to the trunk.
+        hip = ramp((z - bone.head_local.z + 0.10 + 0.30 * y) / 0.16)
+        hip = 1 - (1 - hip) * ramp(abs(x) / 0.055)
+        target = {calf: 1 - knee, thigh: knee * (1 - hip), "hips": knee * hip}
+        mix = ramp((z - 0.22) / 0.09) * ramp((0.94 - z) / 0.095)
+        groups = obj.vertex_groups
+        old = {groups[g.group].name: g.weight for g in v.groups}
+        for name in old.keys() | target.keys():
+            w = (1 - mix) * old.get(name, 0.) + mix * target.get(name, 0.)
+            if w > 1e-5:
+                group = groups.get(name) or groups.new(name=name)
+                group.add([v.index], w, "REPLACE")
+            elif name in old:
+                groups[name].remove([v.index])
+
+
+def _finish_leg_surfaces(body, stock):
+    # Keep the refit target at rest-mesh resolution. Subdividing it too
+    # would shrink the projected shell a second time around the flexed hip.
+    for obj in (body, stock):
+        surface = obj.modifiers.new("CV_PosedSurface", "SUBSURF")
+        surface.levels = surface.render_levels = 1
+        surface.use_limit_surface = False
+
+
+def lift_lying_pose_clear_of_mat(action):
+    """The corrected pelvis rests at 15 mm; the mat top is at 65 mm.
+
+    The hips local Y channel translates along world Z. Offset the entire
+    curve so the original breathing motion and tangents are preserved.
+    """
+    clearance = 0.050
+    for layer in action.layers:
+        for strip in layer.strips:
+            for bag in strip.channelbags:
+                for fc in bag.fcurves:
+                    if fc.data_path != 'pose.bones["hips"].location' or fc.array_index != 1:
+                        continue
+                    for key in fc.keyframe_points:
+                        key.co.y += clearance
+                        key.handle_left.y += clearance
+                        key.handle_right.y += clearance
+    action.update_tag()
+
+
 def build_mbikini_into_scene(src_arm, pack_dir=PACK_DIR, col_name=COL_NAME, hide_initial=True):
     if not (PR_DIR / "model.obj").exists():
         raise RuntimeError(f"Marie bikini source OBJ missing under {pack_dir}")
@@ -124,6 +186,8 @@ def build_mbikini_into_scene(src_arm, pack_dir=PACK_DIR, col_name=COL_NAME, hide
                     dict(power=2.8, smooth_iters=10), weld=0.00008)
     asset_lib.push_out_of_body(bikini, body, offset=0.0035, passes=2, max_push=0.015)
     asset_lib.smooth_weights(bikini, iters=4, factor=0.5, prune=4)
+    for obj in (body, bikini):
+        _shape_leg_weights(obj, arm)
     sw = bikini.modifiers.new("CV_PoseClear", "SHRINKWRAP")
     sw.target = body
     sw.wrap_method = "NEAREST_SURFACEPOINT"
@@ -134,9 +198,13 @@ def build_mbikini_into_scene(src_arm, pack_dir=PACK_DIR, col_name=COL_NAME, hide
     marie_pack.bind_obj(legs, arm, col)
     stock = resilk_helper.make_stockings(legs, col, arm, STOCK_NAME,
                                          clearance=STOCK_CLEARANCE_M)
+    _finish_leg_surfaces(body, stock)
 
     actions = tifa_pack.retarget_actions(src_arm, arm, action_names=("idle", "wave", "walk", "recline", "lying"),
-                                         prefix=ACTION_PREFIX)
+                                         prefix=ACTION_PREFIX, preserve_leg_twist=True)
+    lying_action = bpy.data.actions.get(ACTION_PREFIX + "lying")
+    if lying_action:
+        lift_lying_pose_clear_of_mat(lying_action)
     if arm.animation_data is None:
         arm.animation_data_create()
     arm.animation_data.action = bpy.data.actions.get("MBikini_idle")

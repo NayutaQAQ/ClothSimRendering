@@ -66,7 +66,7 @@ ORDER = tifa_pack.ORDER
 _WEIGHT_CACHE = {}
 
 
-def _transfer_weights(raw_obj, raw_pos, target, arm, k=1, exact_distance=0.0):
+def _transfer_weights(raw_obj, raw_pos, target, arm, k=1, exact_distance=0.0, blend_ankles=False):
     """Transfer original MMD weights by nearest / IDW source vertices.
 
     When ``exact_distance`` is positive, vertices that coincide with an original
@@ -91,6 +91,8 @@ def _transfer_weights(raw_obj, raw_pos, target, arm, k=1, exact_distance=0.0):
         cached = _WEIGHT_CACHE[key] = (raw_weights, kd)
     raw_weights, kd = cached
 
+    pivots = [("ひざD." + side, "足首D." + side, arm.data.bones["足首D." + side].head_local.z)
+              for side in ("L", "R")] if blend_ankles else []
     acc = {}
     nvert = len(target.data.vertices)
     for vi, v in enumerate(target.data.vertices):
@@ -114,6 +116,8 @@ def _transfer_weights(raw_obj, raw_pos, target, arm, k=1, exact_distance=0.0):
                 w = w0 / s
                 for gname, gw in raw_weights[idx]:
                     vw[gname] = vw.get(gname, 0.0) + gw * w
+        if pivots:
+            _blend_ankle(vw, p.z, pivots)
         for gname, w in vw.items():
             if w <= 1e-5:
                 continue
@@ -131,6 +135,24 @@ def _transfer_weights(raw_obj, raw_pos, target, arm, k=1, exact_distance=0.0):
         mod = target.modifiers.new("Armature", "ARMATURE")
         mod.object = arm
     return nvert
+
+
+def _blend_ankle(weights, z, pivots):
+    """Use the same continuous shin/foot blend on both resampled surfaces."""
+    for shin, foot, pivot in pivots:
+        dz = z - pivot
+        if not -0.057 < dz < 0.078:
+            continue
+        old = weights.get(shin, 0.)
+        total = old + weights.get(foot, 0.)
+        if not total:
+            continue
+        # Match the source crossover 8 mm above the pivot and fade back
+        # into the original weights before the toes and calf seam.
+        t = min(1., max(0., (dz + 0.047) / 0.110))
+        fade = min(1., (dz + 0.057) / 0.010, (0.078 - dz) / 0.015)
+        w = old + fade * (total * t * t * (3 - 2 * t) - old)
+        weights[shin], weights[foot] = w, total - w
 
 
 def _disable_stocking_damage_artifacts(stock):
@@ -164,6 +186,17 @@ def _disable_stocking_damage_artifacts(stock):
                 if socket is not None:
                     socket.default_value = value
             print("SHORE_STOCKING damage overlays disabled", flush=True)
+
+
+def _finish_stocking_surface(stock):
+    # re-silk duplicates the target's subdivision modifier. The strain
+    # driver compares deformed edges to the rest mesh recorded at the top
+    # of the stack. Subdividing in between changes the edges being compared
+    # and paints false compression spots into sheer materials.
+    mods = stock.modifiers
+    smooth = mods.get("CV_StockingTargetSmooth")
+    if smooth:
+        mods.move(mods.find(smooth.name), len(mods) - 1)
 
 
 def _bridge_stocking_ankle_seams(stock):
@@ -400,7 +433,7 @@ def build_shore_into_scene(src_arm, pack_dir=PACK_DIR, col_name=COL_NAME, hide_i
         arm.animation_data.action = None
 
     _transfer_weights(raw, raw_pos, work, arm, k=1)
-    _transfer_weights(raw, raw_pos, foot_obj, arm, k=1)
+    _transfer_weights(raw, raw_pos, foot_obj, arm, blend_ankles=True)
     _transfer_weights(raw, raw_pos, nail_obj, arm, k=1)
     for o in eye_objs:
         o.name = "Shore_Eye_" + o.name[len("eyepatch_"):]
@@ -434,7 +467,7 @@ def build_shore_into_scene(src_arm, pack_dir=PACK_DIR, col_name=COL_NAME, hide_i
     # foot vertices. Keep exact source matches unchanged; use a local 4-neighbor
     # inverse-distance blend only on newly sampled geometry to avoid broad
     # Laplacian smoothing across the MMD ankle-bone transition.
-    _transfer_weights(raw, raw_pos, legs, arm, k=4, exact_distance=1e-6)
+    _transfer_weights(raw, raw_pos, legs, arm, k=4, exact_distance=1e-6, blend_ankles=True)
     # RE_Pose_Refit projects the stocking shell onto this target after posing.
     # The original calf is intentionally kept at its source topology for
     # weighting, but its large triangles create stepped normals when the leg
@@ -445,9 +478,13 @@ def build_shore_into_scene(src_arm, pack_dir=PACK_DIR, col_name=COL_NAME, hide_i
     target_smooth.subdivision_type = "CATMULL_CLARK"
     target_smooth.levels = 1
     target_smooth.render_levels = 1
+    # A single subdivision pass suffices. Limit-surface evaluation on this
+    # triangulated foot builds a very large patch table on every scene load.
+    target_smooth.use_limit_surface = False
     stock = resilk_helper.make_stockings(legs, col, arm, STOCK_NAME,
                                          clearance=STOCK_CLEARANCE_M)
     _bridge_stocking_ankle_seams(stock)
+    _finish_stocking_surface(stock)
     _disable_stocking_damage_artifacts(stock)
     bpy.data.objects.remove(raw, do_unlink=True)
     print("SHORE_STEP resilk", round(time.time() - t0, 1), "s", flush=True)

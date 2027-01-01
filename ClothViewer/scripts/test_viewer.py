@@ -37,6 +37,29 @@ def mesh_points_world(obj):
     return arr @ mw[:3, :3].T + mw[:3, 3]
 
 
+def check_ankle_surface(stock, arm, pose):
+    """Catch folds and false strain from comparing different mesh topologies."""
+    mesh = stock.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    points = np.empty((len(mesh.vertices), 3), dtype=np.float32)
+    normals = np.empty_like(points)
+    edges = np.empty((len(mesh.edges), 2), dtype=np.int32)
+    mesh.vertices.foreach_get("co", points.ravel())
+    mesh.vertices.foreach_get("normal", normals.ravel())
+    mesh.edges.foreach_get("vertices", edges.ravel())
+    strain = np.empty(len(points), dtype=np.float32)
+    mesh.attributes["knee_stretch"].data.foreach_get("value", strain)
+    for side in ("L", "R"):
+        center = stock.matrix_world.inverted() @ arm.matrix_world @ arm.pose.bones["足首D." + side].head
+        mask = np.linalg.norm(points - np.array(center), axis=1) < 0.058
+        i, j = edges[mask[edges].all(axis=1)].T
+        dots = np.sum(normals[i] * normals[j], axis=1)
+        assert np.percentile(dots, 1) > np.cos(np.deg2rad(10)), f"Ankle fold {pose} {side}"
+        # False compression spots used to produce ~0.30 jumps between
+        # neighbors, vs ~0.06 with strain computed on matching edges.
+        jumps = np.abs(strain[i] - strain[j])
+        assert np.percentile(jumps, 99) < 0.15, f"Patchy ankle strain {pose} {side}"
+
+
 def main():
     scene = bpy.context.scene
     print("ADDONS:", [a.module for a in bpy.context.preferences.addons if "cyrene" in a.module])
@@ -270,6 +293,25 @@ def main():
             pts = mesh_points_world(bpy.data.objects["MBikini_Body"])
             assert np.isfinite(pts).all()
             assert float(pts[:, 2].min()) > -0.2 and float(pts[:, 2].max()) < 2.0
+            if pose == "lying":
+                # The raised left leg is nearly straight. Matching only bone
+                # directions used to introduce a large axial twist here.
+                bones = bpy.data.objects["MBikini.rig"].pose.bones
+                assert bones["calf_l"].matrix_basis.to_quaternion().angle < np.deg2rad(20), \
+                    "MBIKINI raised shin twists relative to the thigh"
+                bikini_pts = mesh_points_world(bpy.data.objects["MBikini_Bikini"])
+                mat_top = mesh_points_world(bpy.data.objects["Mat"])[:, 2].max()
+                gap = min(pts[:, 2].min(), bikini_pts[:, 2].min()) - mat_top
+                assert -0.001 <= gap <= 0.005, f"MBIKINI lying mat clearance {gap} m"
+            if pose == "recline":
+                body = bpy.data.objects["MBikini_Body"]
+                for side in ("l", "r"):
+                    knee = bpy.data.objects["MBikini.rig"].data.bones["calf_" + side].head_local
+                    # Check the actual bend center against the skeleton.
+                    ring = [v for v in body.data.vertices
+                            if abs(v.co.z - knee.z) < 0.02 and v.co.x * knee.x > 0]
+                    calf = body.vertex_groups["calf_" + side]
+                    assert ring and 0.35 < np.mean([calf.weight(v.index) for v in ring]) < 0.65
         cv.character = "MAKEHUMAN"
         assert bpy.data.collections["CV_MBikini"].hide_render is True
         assert bpy.data.objects["MBikini_Body"].hide_render is True
@@ -309,6 +351,8 @@ def main():
             assert np.isfinite(pts).all(), f"NaN barefoot positions in SHORE {pose}"
             assert float(pts[:, 2].min()) > -0.6 and float(pts[:, 2].max()) < 1.6, \
                 f"SHORE barefoot bbox exploded in {pose}: {pts[:, 2].min()}, {pts[:, 2].max()}"
+            if pose in ("recline", "lying"):
+                check_ankle_surface(st_sh, bpy.data.objects["Shore.rig"], pose)
         cv.character = "MAKEHUMAN"
         assert bpy.data.collections["CV_Shore"].hide_render is True
         assert bpy.data.objects["Shore_FootClean"].hide_render is True

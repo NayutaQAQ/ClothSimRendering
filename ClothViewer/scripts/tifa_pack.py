@@ -769,7 +769,8 @@ def _apply_pose_from_source(src_arm, dst_arm):
         bpy.context.view_layer.update()
 
 
-def retarget_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "recline", "lying"), prefix="Tifa_"):
+def retarget_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "recline", "lying"),
+                     prefix="Tifa_", preserve_leg_twist=False):
     scene = bpy.context.scene
     if dst_arm.animation_data is None:
         dst_arm.animation_data_create()
@@ -832,6 +833,17 @@ def retarget_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "re
             # Blender bone local Y axis is bone head->tail direction
             rest_dir[tname] = (B.to_3x3() @ Vector((0.0, 1.0, 0.0))).normalized()
             rest_q[tname] = B.to_quaternion()
+        leg_basis = {}
+        if preserve_leg_twist:
+            # Align the two rest stances once. A shortest arc directly to
+            # an elevated leg is ambiguous near 180 degrees and loses roll.
+            src_to_dst = (mw_dst_inv @ src_arm.matrix_world).to_3x3()
+            for name, tname in BONE_MAP.items():
+                if name.startswith(("thigh_", "calf_", "foot_", "ball_")) and tname in rest_dir:
+                    bone = src_arm.data.bones.get(name)
+                    if bone:
+                        direction = (src_to_dst @ (bone.tail_local - bone.head_local)).normalized()
+                        leg_basis[name] = rest_dir[tname].rotation_difference(direction) @ rest_q[tname]
         for f in frames:
             scene.frame_set(f)
             s = samples[f]
@@ -851,8 +863,11 @@ def retarget_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "re
                 else:
                     # s[name]["dir"] is world direction of source bone -> armature local direction
                     d_s_arm = (mw_dst_inv.to_3x3() @ s[name]["dir"]).normalized()
-                    q_align = rest_dir[tname].rotation_difference(d_s_arm)
-                    q_des = q_align @ rest_q[tname]
+                    if name in leg_basis:
+                        delta = mw_dst_inv @ s[name]["D"] @ mw_dst
+                        q_des = delta.to_quaternion() @ leg_basis[name]
+                    else:
+                        q_des = rest_dir[tname].rotation_difference(d_s_arm) @ rest_q[tname]
                     q_des.normalize()
                     pn = parent_name.get(tname)
                     if pn is not None and pn in pose_arm_mats:
