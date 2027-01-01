@@ -66,8 +66,14 @@ ORDER = tifa_pack.ORDER
 _WEIGHT_CACHE = {}
 
 
-def _transfer_weights(raw_obj, raw_pos, target, arm, k=1):
-    """Transfer original MMD vertex-group weights to a new object by nearest / IDW source vertices."""
+def _transfer_weights(raw_obj, raw_pos, target, arm, k=1, exact_distance=0.0):
+    """Transfer original MMD weights by nearest / IDW source vertices.
+
+    When ``exact_distance`` is positive, vertices that coincide with an original
+    source vertex keep the exact k=1 weights; only newly sampled geometry uses
+    the requested IDW neighborhood. This preserves the original lower-leg
+    weights while reducing nearest-vertex sampling noise on the resampled feet.
+    """
     key = raw_obj.as_pointer()
     cached = _WEIGHT_CACHE.get(key)
     if cached is None:
@@ -89,9 +95,11 @@ def _transfer_weights(raw_obj, raw_pos, target, arm, k=1):
     nvert = len(target.data.vertices)
     for vi, v in enumerate(target.data.vertices):
         p = v.co
-        hits = kd.find_n((float(p.x), float(p.y), float(p.z)), k) if k > 1 else [kd.find((float(p.x), float(p.y), float(p.z)))]
+        nearest = kd.find((float(p.x), float(p.y), float(p.z)))
+        use_k = 1 if exact_distance > 0.0 and nearest[2] <= exact_distance else k
+        hits = kd.find_n((float(p.x), float(p.y), float(p.z)), use_k) if use_k > 1 else [nearest]
         vw = {}
-        if k == 1:
+        if use_k == 1:
             hit = hits[0]
             if hit[1] is None:
                 continue
@@ -123,6 +131,93 @@ def _transfer_weights(raw_obj, raw_pos, target, arm, k=1):
         mod = target.modifiers.new("Armature", "ARMATURE")
         mod.object = arm
     return nvert
+
+
+def _disable_stocking_damage_artifacts(stock):
+    """Keep the clean Shorekeeper preset free of tear/cutout overlays.
+
+    The re-silk preset stores ``撕裂进度`` (tear progress) independently from
+    ``破损总强度`` (damage amount). A preset can therefore still draw dark,
+    crack-like SDF lines when damage is zero if tear progress remains at its
+    default value. The ankle screenshots showed exactly that pattern. Set all
+    damage-related controls to their neutral values on this character only.
+    """
+    for mat in stock.data.materials:
+        if mat is None or not mat.node_tree:
+            continue
+        for node in mat.node_tree.nodes:
+            if node.type != "GROUP" or node.name != "Group":
+                continue
+            neutral = {
+                "破损总强度": 0.0,
+                "随机战损密度": 0.0,
+                "撕裂进度": 0.0,
+                "横向残丝量": 0.0,
+                "勾丝暗线强度": 0.0,
+                "抽丝延伸长度": 0.0,
+                "抽丝梯纹透肉": 0.0,
+                "破口大小": 0.0,
+                "卷边增厚强度": 0.0,
+            }
+            for name, value in neutral.items():
+                socket = node.inputs.get(name)
+                if socket is not None:
+                    socket.default_value = value
+            print("SHORE_STOCKING damage overlays disabled", flush=True)
+
+
+def _bridge_stocking_ankle_seams(stock):
+    """Bridge the two open ankle rings left by the foot/calf join.
+
+    re-silk can leave separate 15 cm boundary loops where the resampled foot
+    meets the original calf. In posed views those open rings expose the dark
+    interior as crack-like stripes. Pair the two small loops on each side and
+    bridge them; the large 0.9 m cuff loop is deliberately left untouched.
+    """
+    import bmesh
+
+    bm = bmesh.new()
+    bm.from_mesh(stock.data)
+    boundary = [e for e in bm.edges if len(e.link_faces) == 1]
+    seen = set()
+    comps = []
+    for first in boundary:
+        if first in seen:
+            continue
+        stack = [first]
+        seen.add(first)
+        edges = []
+        verts = set()
+        while stack:
+            edge = stack.pop()
+            edges.append(edge)
+            verts.update(edge.verts)
+            for vert in edge.verts:
+                for other in vert.link_edges:
+                    if other in boundary and other not in seen:
+                        seen.add(other)
+                        stack.append(other)
+        if len(edges) < 8:
+            continue
+        center = sum((v.co for v in verts), Vector()) / len(verts)
+        perimeter = sum(e.calc_length() for e in edges)
+        if perimeter < 0.30:
+            comps.append((edges, center, perimeter))
+    pairs = []
+    for sign in (-1, 1):
+        side = [c for c in comps if (c[1].x < 0) == (sign < 0)]
+        side.sort(key=lambda c: c[1].z)
+        if len(side) == 2:
+            pairs.append(side)
+    bridged = 0
+    for a, b in pairs:
+        bmesh.ops.bridge_loops(bm, edges=a[0] + b[0])
+        bridged += 1
+    if bridged:
+        bm.to_mesh(stock.data)
+        stock.data.update()
+    bm.free()
+    print(f"SHORE_STOCKING ankle seams bridged={bridged}", flush=True)
 
 
 def _retarget_shore_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "recline", "lying"),
@@ -335,9 +430,15 @@ def build_shore_into_scene(src_arm, pack_dir=PACK_DIR, col_name=COL_NAME, hide_i
     legs.name = "Shore_Legs"
     legs.data.name = "Shore_Legs"
     tifa_pack._move_to_collection(legs, col)
-    _transfer_weights(raw, raw_pos, legs, arm, k=1)
+    # The target combines untouched original calf vertices and newly resampled
+    # foot vertices. Keep exact source matches unchanged; use a local 4-neighbor
+    # inverse-distance blend only on newly sampled geometry to avoid broad
+    # Laplacian smoothing across the MMD ankle-bone transition.
+    _transfer_weights(raw, raw_pos, legs, arm, k=4, exact_distance=1e-6)
     stock = resilk_helper.make_stockings(legs, col, arm, STOCK_NAME,
                                          clearance=STOCK_CLEARANCE_M)
+    _bridge_stocking_ankle_seams(stock)
+    _disable_stocking_damage_artifacts(stock)
     bpy.data.objects.remove(raw, do_unlink=True)
     print("SHORE_STEP resilk", round(time.time() - t0, 1), "s", flush=True)
     t0 = time.time()

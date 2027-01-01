@@ -36,18 +36,15 @@ updated: 2026-11-06
 
 ## 最近日志
 
-## [2026-12-31] 13:58 +08:00 | governance | 同步改造知识库与模版：自助提预算、详实运行记录与外部 raw 哈希策略
-- 同时修改 `compileKnowledge-ClothSimRendering` 与 `D:\code\compileKnowledge-模版`（两库 `kb.py`、`kb_lib.py`、`AGENTS.md`、`SCHEMA.md`、`workflow.md`、`_templates/record.md` 同步一致）。
-- `kb_lib.py`：默认预算提高（`records` 3000→8000，`concepts` 5000→7000，`log.md` 8000→12000 等），`page_budget` 支持 `int` 或数字字符串 `token_budget`；超预算保持警告不阻断。
-- `kb.py`：新增 `budget` 子命令（查询/设置 `token_budget` 与 `budget_reason`/`--reset`）；新增错误校验（`token_budget` 非正整数、`SCHEMA.md` 预算表与 `kb_lib.py` 常量不一致）与警告（运行记录残留模板占位句、预算超限附提预算提示），警告打印上限 30→100；新增 `manifests/raw_distribution_policy.txt` 可选策略（`absent_raw_is_warning` 外部未分发文件缺失仅警告、`verify_existing_raw_sha1` 本地存在文件强制 SHA1 比对，实测篡改文件会被拦截报错、缺失文件给警告、恢复后 0 警告）。
-- `AGENTS.md` / `workflow.md` / `SCHEMA.md`：区分「知识页纯净性（不写过程）」与「运行记录详实原则（`records/` 详写过程与负结果）」，写明自助提预算与修改检查脚本的授权和完整性底线；修复了 `SCHEMA.md` 旧预算表（1500/2500）与代码常量（3000/5000）不一致的历史漂移。
-- 修复前一条 `log.md` 因 PowerShell 双引号内反引号转义产生的回车/制表符控制字符损坏，改用文件脚本写入保证内容纯净。
+## [2027-01-01] 04:20 +08:00 | build | 查看器接入玛丽·萝丝比基尼与守岸人泊松裸足
+- 新增 `scripts/marie_bikini_pack.py`（候选清单第三个 PRLB_bikini_29k，20 骨、比基尼防穿模、5 动作、re-silk 丝袜）与 `scripts/shorekeeper_pack.py`（泊松裸足 + MMD 权重迁移 + 清 IK + 髋部定位与 MMD 真实父链的动作重定向 + 丝袜目标 0.14 QEM 减面），共抽 `scripts/resilk_helper.py` 与 `scripts/eye_patch.py`。
+- 注册 `MBIKINI`/`SHORE` 到 `build_viewer.py`、`viewer_ui.py`、`cloth_cache.py`、`test_viewer.py`；`build_viewer.py` 重建 viewer.blend 228s 零报错；`test_viewer.py` 全通过；13 张多动作/多丝袜方案渲染核对无穿模、裸足平滑五趾分离蓝甲完整；记录负结果与修复见 `records/run-20270101-03.md`。
 
-## [2026-12-31] 13:53 +08:00 | governance+release | 知识库与模版治理改造、详实复盘与 GitHub 建仓推送
-- 同步修改项目知识库与 `D:\code\compileKnowledge-模版` 的 `kb.py`、`kb_lib.py`、`AGENTS.md`、`SCHEMA.md`、`workflow.md` 与记录模板：提高默认预算（`records` 8000、`concepts` 7000 等），新增 `kb.py budget` 命令与 `budget_reason`、`SCHEMA` 预算表一致性错误检查、`token_budget` 正整数错误检查、记录占位句警告、`raw_distribution_policy.txt`（外部未分发 raw 缺失仅警告 + 本地存在文件强制 SHA1 校验）。
-- 规则新增「运行记录详实原则」（`records/` 详写过程/参数/失败因果）与「Token 预算与检查脚本调整权限」（可自助提预算、必要改检查脚本但绝不可删完整性校验，改动须记日志）。
-- `run-20261231-01` 用新预算命令提至 `token_budget: 30000` 后扩写为约 2.44 万估算 token 的详实工程复盘；修复 `log.md` 历史反引号转义控制字符损坏。
-- 新建公开 GitHub 仓库 `https://github.com/NayutaQAQ/ClothSimRendering`（`main` 分支），`.gitignore` 排除版权模型、`.blend`、缓存、外部 PDF 与构建产物；首提交 `aceff6a9` 推送成功并经 GitHub API 远端目录树核验零违规；详见 `records/run-20261231-02.md`。
+## [2027-01-01] 14:02 +08:00 | build | 守岸人丝袜下脚踝脚背坑洼修复
+- 量化定位：裸足角度起伏 p90 仅 1.15°，但 0.14 QEM 减面后的丝袜目标在脚踝/脚背出现 23–41 mm 长条三角面、角度起伏 p90 达 24.05°，被半透明黑丝高光放大为斜向坑洼。
+- `barefoot_rebuild.py` 新增 `make_stocking_target()`（2 mm 体素下采样 + Poisson depth=7 + Taubin 32，26,793 顶点均匀目标），`shorekeeper_pack.py` 改用它并从原 PMX 迁移蒙皮权重；可见裸足 42.9 万顶点不减面，re-silk 壳 26,983 顶点 / 40.8 s。
+- 重建 viewer.blend 零报错、`test_viewer.py` 全通过；黑丝/白丝/马油黑与 idle/walk/recline/lying 特写复核斜向褶皱消失，对比图 `ClothViewer/_work/shore_stocking_fix/sheet_before_after.png`；详实复盘见 `records/run-20270101-04.md`。
+- 2027-01-01 18:28：守岸人脚部新增 k=4 局部权重混合、脚踝开放环桥接，并关闭撕裂/抽丝材质输入；Blender 全量构建成功，近景残留暗线与受压褶皱如实记录在 `records/run-20270101-05.md`。
 <!-- kb:auto:end -->
 
 ## 查询深度
