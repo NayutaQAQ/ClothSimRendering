@@ -427,6 +427,103 @@ def main():
         assert bpy.data.objects["Human"].hide_render is False
         print("SHORE barefoot/stockings/actions/visibility OK")
 
+    # 3e) Endfield Kay swimsuit (MMD PMX, bare feet) + stockings + actions
+    if bpy.data.objects.get("Kay.rig"):
+        cv.character = "KAY"
+        assert cv.cloth_garment == "none", f"KAY default cloth_garment={cv.cloth_garment}"
+        assert active_action_name(bpy.data.objects["Kay.rig"]) == f"Kay_{cv.pose}"
+        for nm in ("Kay_Body", "Kay_Legs_Stockings"):
+            assert bpy.data.objects[nm].hide_render is False, nm
+        assert bpy.data.objects["Kay_Legs"].hide_render is True
+        assert bpy.data.collections["CV_Kay"].hide_render is False
+        assert bpy.data.objects["Human"].hide_render is True
+        assert bpy.data.objects["Shore_Body"].hide_render is True if bpy.data.objects.get("Shore_Body") else True
+
+        st_k = bpy.data.objects["Kay_Legs_Stockings"]
+        # re-silk shell must have its foot-sole openings closed (no boundary verts below z=0.09).
+        # A few pinched toe-tip slits (< 12 mm total) cannot be filled by bmesh.holes_fill;
+        # the ~80 cm^2 sole/toe openings must all be gone.
+        me_k = st_k.data
+        ecount = {}
+        for p in me_k.polygons:
+            vs = list(p.vertices)
+            for i in range(len(vs)):
+                key = (min(vs[i], vs[(i + 1) % len(vs)]), max(vs[i], vs[(i + 1) % len(vs)]))
+                ecount[key] = ecount.get(key, 0) + 1
+        open_foot = [k for k, c in ecount.items()
+                     if c == 1 and me_k.vertices[k[0]].co.z < 0.09 and me_k.vertices[k[1]].co.z < 0.09]
+        open_len = sum((me_k.vertices[a].co - me_k.vertices[b].co).length for a, b in open_foot)
+        assert open_len < 0.012, f"KAY stocking foot boundary left open: {len(open_foot)} edges / {open_len * 1000:.1f} mm"
+        cv.preset = "BLACK_60D"
+        m0 = st_k.active_material.name
+        cv.preset = "WHITE_15D"
+        assert st_k.active_material.name != m0, f"KAY stocking preset did not change: {m0}"
+        cv.length = "THIGH"
+        refit = st_k.modifiers.get("RE_Pose_Refit")
+        assert refit is not None and refit.type == "SHRINKWRAP" and refit.offset >= 0.001
+        cv.wet = "WADE"
+        cv.wet = "NONE"
+        cv.length = "PANTYHOSE"
+        cv.preset = "BLACK_60D"
+        assert st_k.data.attributes.get("hoop_strain") is not None, "KAY hoop_strain missing"
+        for pose in ("idle", "wave", "walk", "recline", "lying"):
+            cv.pose = pose
+            assert active_action_name(bpy.data.objects["Kay.rig"]) == f"Kay_{pose}"
+            scene.frame_set(scene.frame_start)
+            pts = mesh_points_world(bpy.data.objects["Kay_Body"])
+            assert np.isfinite(pts).all(), f"NaN body positions in KAY {pose}"
+            # lying: long tail/hair/hat hang below the floor plane (skinless skirted by Floor/Mat), min z ~ -0.50
+            assert float(pts[:, 2].min()) > -0.65 and float(pts[:, 2].max()) < 2.0, \
+                f"KAY body bbox exploded in {pose}: {pts[:, 2].min()}, {pts[:, 2].max()}"
+            pts_k = mesh_points_world(st_k)
+            assert np.isfinite(pts_k).all(), f"NaN stocking positions in KAY {pose}"
+            assert float(pts_k[:, 2].min()) > -0.5 and float(pts_k[:, 2].max()) < 1.7, f"KAY stocking escaped in {pose}"
+        cv.character = "MAKEHUMAN"
+        assert bpy.data.collections["CV_Kay"].hide_render is True
+        assert bpy.data.objects["Kay_Body"].hide_render is True
+        assert bpy.data.objects["Human"].hide_render is False
+        print("KAY endfield swimsuit/stockings/actions/visibility OK")
+
+    # 3f) Endfield Pelica (MMD PMX) + stockings + actions
+    if bpy.data.objects.get("Pelica.rig"):
+        cv.character = "PELICA"
+        assert cv.cloth_garment == "none", f"PELICA default cloth_garment={cv.cloth_garment}"
+        assert active_action_name(bpy.data.objects["Pelica.rig"]) == f"Pelica_{cv.pose}"
+        for nm in ("Pelica_Body", "Pelica_Legs_Stockings"):
+            assert bpy.data.objects[nm].hide_render is False, nm
+        assert bpy.data.objects["Pelica_Legs"].hide_render is True
+        assert bpy.data.collections["CV_Pelica"].hide_render is False
+        assert bpy.data.objects["Human"].hide_render is True
+        st_p = bpy.data.objects["Pelica_Legs_Stockings"]
+        cv.preset = "BLACK_60D"
+        m0 = st_p.active_material.name
+        cv.preset = "WHITE_15D"
+        assert st_p.active_material.name != m0, f"PELICA stocking preset did not change: {m0}"
+        cv.length = "KNEE"
+        refit = st_p.modifiers.get("RE_Pose_Refit")
+        assert refit is not None and refit.type == "SHRINKWRAP" and refit.offset >= 0.001
+        cv.wet = "RAIN"
+        cv.wet = "NONE"
+        cv.length = "PANTYHOSE"
+        cv.preset = "BLACK_60D"
+        assert st_p.data.attributes.get("hoop_strain") is not None, "PELICA hoop_strain missing"
+        for pose in ("idle", "wave", "walk", "recline", "lying"):
+            cv.pose = pose
+            assert active_action_name(bpy.data.objects["Pelica.rig"]) == f"Pelica_{pose}"
+            scene.frame_set(scene.frame_start)
+            pts = mesh_points_world(bpy.data.objects["Pelica_Body"])
+            assert np.isfinite(pts).all(), f"NaN body positions in PELICA {pose}"
+            assert float(pts[:, 2].min()) > -0.5 and float(pts[:, 2].max()) < 2.0, \
+                f"PELICA body bbox exploded in {pose}: {pts[:, 2].min()}, {pts[:, 2].max()}"
+            pts_p = mesh_points_world(st_p)
+            assert np.isfinite(pts_p).all(), f"NaN stocking positions in PELICA {pose}"
+            assert float(pts_p[:, 2].min()) > -0.5 and float(pts_p[:, 2].max()) < 1.3, f"PELICA stocking escaped in {pose}"
+        cv.character = "MAKEHUMAN"
+        assert bpy.data.collections["CV_Pelica"].hide_render is True
+        assert bpy.data.objects["Pelica_Body"].hide_render is True
+        assert bpy.data.objects["Human"].hide_render is False
+        print("PELICA endfield/stockings/actions/visibility OK")
+
     # 4) Isolated delete/index test in a temporary cache dir (never touches real cache)
     tmpd = Path(tempfile.mkdtemp(prefix="cv_cloth_test_"))
     try:

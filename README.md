@@ -110,7 +110,7 @@ py -3 scripts/kb.py budget records/run-20261231-01.md 30000 --reason "详实记�
 - `ClothViewer/assets/` 内服装与发型来自 MakeHuman 2 社区资产仓库，分别采用 **CC0-1.0** 或 **CC-BY 3.0/4.0**（作者 punkduck、Mindfront），完整来源与署名见 [ClothViewer/assets/CREDITS.md](ClothViewer/assets/CREDITS.md)。
 - `ClothLab/ArtSource/human.glb` 与皮肤贴图为 **MakeHuman / MPFB2 CC0** 资产（另见 `ClothLab/ArtSource/vsim-CREDITS.md` 与 `ClothLab/README.md`）。
 - 外部工具（Blender、re-silk-addon、NeDO）遵循各自官方许可，本仓库不再分发其二进制。
-- 《最终幻想》蒂法、《死或生》玛丽·萝丝、《Stellar Blade》伊芙等角色版权归各自权利人（Square Enix、Koei Tecmo、Shift Up 等）所有。本项目**不分发、不托管**任何相关模型文件、提取模型、打包含其网格/贴图的 `.blend` 或衍生缓存；`characters_disputed/` 与 `characters_local/` 仅存放目录说明文件，本地模型须由使用者自行按当地法律与授权获取并仅限本地学习。
+- 《最终幻想》蒂法、《死或生》玛丽·萝丝、《Stellar Blade》伊芙、《鸣潮》守岸人、《明日方舟：终末地》小刻/佩丽卡等角色版权归各自权利人（Square Enix、Koei Tecmo、Shift Up、库洛游戏、鹰角网络等）所有。本项目**不分发、不托管**任何相关模型文件、提取模型、打包含其网格/贴图的 `.blend` 或衍生缓存；`characters_disputed/` 与 `characters_local/` 仅存放目录说明文件，本地模型须由使用者自行按当地法律与授权获取并仅限本地学习。
 
 ## 二次元模型本地适配补充
 
@@ -118,3 +118,8 @@ py -3 scripts/kb.py budget records/run-20261231-01.md 30000 --reason "详实记�
 - 面板「人物」新增两个本地人物包：玛丽·萝丝比基尼（第三个 rigmodels 候选 PRLB）与守岸人泊松裸足版，均支持 5 个动作与全套 re-silk 丝袜方案（预设/袜长/湿润/张力）；守岸人包把静态泊松裸足迁移 MMD 蒙皮权重并接入可动骨架，代码见 `ClothViewer/scripts/marie_bikini_pack.py`、`shorekeeper_pack.py`、`resilk_helper.py`。
 - 守岸人丝袜贴合目标由 `barefoot_rebuild.make_stocking_target()` 生成：对高精度裸足做 2 mm 体素下采样 + Screened Poisson + Taubin 整平，得到边长均匀的贴合网格，避免 QEM 减面的长条三角面在黑丝/白丝下形成斜向坑洼；可见裸足保持约 42.9 万顶点不减面。丝袜脚尖连指包边另加 `CV_ToeClear`（仅脚尖顶点组，`OUTSIDE_SURFACE` 0.8 mm），消除泊松重建数值微差导致的趾尖浅穿模。
 - 查看器丝袜面板支持 30D/45D 预设与独立「丹尼尔」滑块（5～200D）：插件仅提供 9 个基础材质预设，项目在 `viewer_ui.py` 用 `PRESET_MAP` 把项目预设映射到「基础预设 + 丹尼尔」，并调用插件 `set_denier` 写入共享着色器节点，未修改第三方插件。默认打开状态为玛丽·萝丝·泳装 + 半躺（`recline`）姿势，可在面板随时切换。
+- 新增《明日方舟：终末地》两个本地人物包（MMD PMX，适配器 `ClothViewer/scripts/endfield_pack.py`，仅本地学习）：
+  - **小刻·泳装（KAY）**：`小刻-ChampagneTide.pmx`，删除 `衣装·绑带凉鞋A/B/C` 保留 4K 赤足；`Kay_Legs` 复制 `素体·腿足` 面片并保留原始 MMD 顶点权重作为丝袜目标；`Kay_Legs_Stockings` 由 re-silk 生成并自动补合脚底开口（约 81 cm²）。
+  - **佩丽卡（PELICA）**：`佩丽卡.pmx`，删除入口腔 `口内` 保持闭口；`Pelica_Legs` 复制原 `丝袜` 腿面作丝袜目标、底层材质改为肤色以显示半透明丝袜透肤，`Pelica_Legs_Stockings` 由 re-silk 生成。
+  - 终末地渲染适配：`anime_look.py` 增加中文材质名分类（`面/肌/素体` 皮肤、`目` 虹膜、`目白` 眼白、`目HL` 高光、`睫眉` 睫毛、`发/尾` 头发、`发影/目影` 黑色半透明阴影面片），对 Blender 重名材质 `.001` 后缀做基名匹配；默认隐藏材质（PMX alpha=0，如佩丽卡的 `表情` 同面叠加面片）直接删除其面片，避免共面透明层导致主光线跳过真实脸部；两包均支持 5 个动作（`Kay_*` / `Pelica_*`）与全套 re-silk 丝袜方案。
+  - re-silk 丝袜壳脚底补合：终末地脚部 PMX 在脚底/趾底留有开放边界，re-silk 壳会继承成开口（黑丝时内壁发黑不明显，白丝或抬脚露脚底时露出裸肤）。`endfield_pack._close_stocking_foot_holes()` 用 `holes_fill` + 有序边界环兜底，沿既有边界顶点补面三角化（不新增顶点、蒙皮权重不变），并加 `CV_BodyClear`（`OUTSIDE_SURFACE` 1 mm）防姿势穿模。

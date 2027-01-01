@@ -125,3 +125,9 @@ updated: 2026-11-06
 - 确认插件仅 9 个固定材质预设但支持 5–200D 丹尼尔输入；`viewer_ui.py` 新增 `PRESET_MAP`（黑丝 30/45 映射 `BLACK_60D` 基底、白丝 30/45 映射 `WHITE_15D` 基底）与 `BLACK_30D/BLACK_45D/WHITE_30D/WHITE_45D` 预设，面板加独立「丹尼尔」滑块，调用插件 `set_denier` 并在切预设/湿润/袜长时显式写回（共享材质不自动重置）；渔网自动禁用。
 - 默认角色改为玛丽·萝丝·泳装 `MARIE_SWIM`、默认姿势改为半躺 `recline`（同步 `build_viewer.py` 保存状态）。
 - 重建 `viewer.blend` 零报错；全量重建后 `SHORE` 脚趾包边因泊松数值微差出现最多约 0.94 mm 浅穿模，新增 `CV_ToeClear`（仅 `CV_ToeBox`，`OUTSIDE_SURFACE` 0.8 mm）并在现存工程补齐；`test_viewer.py` 全通过（含丹尼尔与默认状态断言）；渲染 `_work/denier_check/sheet_denier.png` 与默认状态图确认；复盘见 `records/run-20270102-01.md`。
+
+## [2027-01-02] 04:10 +08:00 | build | 终末地小刻泳装与佩丽卡 PMX 渲染适配并接入查看器
+- 格式检查：`终末地小刻泳装.zip`、`终末地佩丽卡.zip` 均为 MMD PMX 2.0 同源终末地底模（小刻 86,826 顶点/777 骨/44 材质，佩丽卡 69,414 顶点/679 骨/15 材质），贴图 4K/2K。
+- 渲染适配：`anime_look.py` 补中文材质分类（面/肌/素体皮肤、目/目白/目HL/睫眉眼层、发/尾头发、发影/目影黑色半透明阴影面片）与 `.001` 基名匹配；默认隐藏材质（佩丽卡 alpha=0 `表情` 同面叠加片）改为**删除面片**，修复共面透明层导致主光线跳过真实脸的灰褐脸；佩丽卡删除前凸 `口内` 保持闭口；修复 mmd_tools `mmd_armature` 与 resilk_helper `Armature` 叠加造成双倍蒙皮。
+- 丝袜壳：Kay 复制 `素体·腿足`（16,402 顶点、保留原权重）、Pelica 复制 `丝袜` 腿面（1,861 顶点、底层改肤色）作 re-silk 目标；新增 `endfield_pack._close_stocking_foot_holes()` 补合脚底开放边界（Kay 55 环约 81 cm²，Pelica 2 环约 159 cm²；黑丝内壁掩盖、白丝/抬脚露肤的根因），加 `CV_BodyClear` 防姿势穿模。
+- 查看器：新增 `endfield_pack.py`（`build_kay_into_scene` / `build_pelica_into_scene`）、`KAY`/`PELICA` 人物枚举、隐藏集合、丝袜/骨架/动作映射、布料缓存映射与两条回归测试；重建 `viewer.blend` 5 分 33 秒零报错（88 张图包），`test_viewer.py` 全通过；小刻/佩丽卡 5 动作与多丝袜预设视觉复核正常，验收图 `_work/endfield_final/sheet_endfield.png`；复盘见 `records/run-20270102-02.md`。

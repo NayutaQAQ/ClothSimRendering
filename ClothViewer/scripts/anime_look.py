@@ -18,6 +18,8 @@ mmd_tools 导入后 materials 使用 MMDShaderDev 节点组，在 Cycles 里会�
 """
 from __future__ import annotations
 
+import re
+
 import bpy
 
 # ---------------------------------------------------------------- helpers
@@ -80,12 +82,32 @@ def _image_stats(img):
         return None
 
 
+def _base_mat_name(name):
+    """Blender 为同名材质追加的 .001 后缀剥掉，保证多模型共存时分类仍能命中中文名。"""
+    return re.sub(r"\.\d{3}$", "", name or "")
+
+
 def _classify(mat, img, mean_alpha, alpha_cov, has_image):
-    low = mat.name.lower()
+    mname = _base_mat_name(mat.name)
+    low = mname.lower()
     if not has_image:
+        # 终末地/MMD 的 发影/目影 是无贴图黑色半透明阴影面片，不是玻璃
+        if mname.endswith("影") or "shadow" in low:
+            return "shadow"
         return "glass"
-    is_eye_name = "eye" in low or "瞳" in mat.name or "目" in mat.name
-    if is_eye_name and any(k in low for k in (" hi", "hi2", "+", "high")) or "高光" in mat.name:
+    # 中文材质名（终末地 / 鸣潮 MMD 移植模型）：目/目白/目HL/睫眉/面/肌/素体·xx
+    if mname in ("目", "眼", "目珠") or mname.startswith(("目_", "Eye_")):
+        return "eye"
+    if mname in ("目HL", "目Hi", "目高光") or "目hl" in low:
+        return "eye_overlay"
+    if mname in ("目白", "眼白"):
+        return "eye_white"
+    if mname.startswith("睫眉") or mname.startswith("睫毛") or mname.startswith("眉毛"):
+        return "lash"
+    if mname in ("面", "脸", "顔") or mname == "肌" or mname.startswith("素体"):
+        return "skin"
+    is_eye_name = "eye" in low or "瞳" in mname or "目" in mname
+    if is_eye_name and any(k in low for k in (" hi", "hi2", "+", "high")) or "高光" in mname:
         return "eye_overlay"
     if "eye" in low and not any(k in low for k in ("lash", "brow", "white", "glass")):
         return "eye"
@@ -100,7 +122,7 @@ def _classify(mat, img, mean_alpha, alpha_cov, has_image):
         return "overlay"
     if any(k in low for k in _SKIN_KEYS):
         return "skin"
-    if any(k in low for k in _HAIR_KEYS):
+    if any(k in low for k in _HAIR_KEYS) or mname in ("发", "尾", "头发"):
         return "hair"
     # 只在小块区域不透明的贴花叠层（表情、腮红、星标、高光等）
     if mean_alpha is not None and mean_alpha < 0.35 and alpha_cov < 0.6:
@@ -116,6 +138,8 @@ def _classify(mat, img, mean_alpha, alpha_cov, has_image):
 _STYLE = {
     "eye":         (0.25, 0.0, 0.42, True),
     "eye_overlay": (0.20, 0.0, 1.00, True),
+    "eye_white":   (0.40, 0.0, 0.22, False),
+    "lash":        (0.50, 0.0, 0.30, True),
     "skin":        (0.62, 0.0, 0.13, False),
     "hair":        (0.38, 0.0, 0.06, True),
     "metal":       (0.26, 0.85, 0.05, True),
@@ -123,6 +147,7 @@ _STYLE = {
     "cloth_alpha": (0.68, 0.0, 0.13, True),
     "overlay":     (0.40, 0.0, 0.45, True),
     "glass":       (0.05, 0.0, 0.05, True),
+    "shadow":      (0.90, 0.0, 0.0, False),
 }
 
 
@@ -137,6 +162,7 @@ def rebuild_materials(alpha_force_opaque=(), alpha_force_transparent=(), alpha_i
     force_opaque = set(alpha_force_opaque) | set(alpha_ignore)
     force_trans = set(alpha_force_transparent)
     report = []
+    hidden_slots = set()
     for mat in list(bpy.data.materials):
         if mat.node_tree is None:
             continue
@@ -269,15 +295,25 @@ def rebuild_materials(alpha_force_opaque=(), alpha_force_transparent=(), alpha_i
                     a_sock = mul.outputs["Value"]
                 nt.links.new(a_sock, bsdf.inputs["Alpha"])
         else:
-            # glass / 无贴图
-            set_in("Base Color", (0.85, 0.92, 0.98, 1.0))
-            set_in("Emission Color", (0.85, 0.92, 0.98, 1.0))
-            set_in("Emission Strength", emit)
-            bsdf.inputs["Alpha"].default_value = max(0.05, min(1.0, mat_alpha if mat_alpha > 0 else 0.25))
+            # glass / 无贴图（阴影面片用纯黑半透明）
+            if kind == "shadow":
+                set_in("Base Color", (0.0, 0.0, 0.0, 1.0))
+                set_in("Emission Color", (0.0, 0.0, 0.0, 1.0))
+                set_in("Emission Strength", 0.0)
+                bsdf.inputs["Alpha"].default_value = max(0.0, min(1.0, mat_alpha))
+            else:
+                set_in("Base Color", (0.85, 0.92, 0.98, 1.0))
+                set_in("Emission Color", (0.85, 0.92, 0.98, 1.0))
+                set_in("Emission Strength", emit)
+                bsdf.inputs["Alpha"].default_value = max(0.05, min(1.0, mat_alpha if mat_alpha > 0 else 0.25))
 
-        # 隐藏材质（作者把 alpha 设为 0 的反面层）
+        # 隐藏材质（作者把 alpha 设为 0 的反面层 / 表情叠加面片）：
+        # 必须断开贴图 alpha 连线再把默认值设 0，否则连线优先、仍按贴图 alpha 半透明显示。
         if mat_hidden and name not in force_trans:
+            for ln in list(bsdf.inputs["Alpha"].links):
+                nt.links.remove(ln)
             bsdf.inputs["Alpha"].default_value = 0.0
+            hidden_slots.add(name)
 
         # EEVEE / viewport 混合模式
         try:
@@ -307,4 +343,43 @@ def rebuild_materials(alpha_force_opaque=(), alpha_force_transparent=(), alpha_i
         for r in report:
             print("LOOK", r["mat"], "->", r["kind"], "img=", r["image"], "meanA=", r["mean_alpha"],
                   "covA=", r["alpha_cov"], "matA=", round(r["mat_alpha"], 2), "emit=", r["emit"])
+    if hidden_slots:
+        _delete_hidden_material_faces(hidden_slots)
     return report
+
+
+def _delete_hidden_material_faces(hidden_names):
+    """Remove faces of default-hidden (alpha=0) materials.
+
+    These are typically expression overlays (终末地 `表情`) that are exact duplicates
+    of the face surface. Setting their material alpha to 0 is not enough in Cycles:
+    the primary ray still hits the coincident transparent layer, gets offset past the
+    real face and sees the dark head interior, turning the whole face grey-brown.
+    Deleting their faces avoids the coincident-surface artifact entirely.
+    """
+    import bmesh
+
+    total = 0
+    for obj in list(bpy.data.objects):
+        if obj.type != "MESH" or obj.name == "Prev_Floor":
+            continue
+        me = obj.data
+        slots = [i for i, m in enumerate(me.materials) if m is not None and m.name in hidden_names]
+        if not slots:
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bm.faces.ensure_lookup_table()
+        drop = [f for f in bm.faces if f.material_index in slots]
+        if drop:
+            bmesh.ops.delete(bm, geom=drop, context="FACES")
+            # drop loose verts left behind
+            loose = [v for v in bm.verts if not v.link_faces]
+            if loose:
+                bmesh.ops.delete(bm, geom=loose, context="VERTS")
+            bm.to_mesh(me)
+            me.update()
+            total += len(drop)
+        bm.free()
+    if total:
+        print(f"ANIME_LOOK removed {total} faces of hidden materials {sorted(hidden_names)}", flush=True)

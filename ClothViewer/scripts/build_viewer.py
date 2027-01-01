@@ -15,6 +15,7 @@ import marie_pack  # noqa: E402
 import marie_swim_pack  # noqa: E402
 import marie_bikini_pack  # noqa: E402
 import shorekeeper_pack  # noqa: E402
+import endfield_pack  # noqa: E402
 
 WORK = ROOT / "ClothViewer" / "_work"
 OUT = ROOT / "ClothViewer" / "viewer.blend"
@@ -156,6 +157,38 @@ def main():
             import traceback
             traceback.print_exc()
             print("SHORE PACK FAILED:", e)
+
+    # 4g) local Endfield Kay swimsuit pack (MMD PMX, bare feet) + stockings + actions
+    if endfield_pack.KAY_PMX.exists():
+        try:
+            kay = endfield_pack.build_kay_into_scene(arm, hide_initial=True)
+            karm = kay["arm"]
+            if karm.animation_data is None:
+                karm.animation_data_create()
+            karm.animation_data.action = bpy.data.actions.get("Kay_idle")
+            if bpy.data.actions.get("Kay_idle") and getattr(bpy.data.actions["Kay_idle"], "slots", None):
+                karm.animation_data.action_slot = bpy.data.actions["Kay_idle"].slots[0]
+            print("KAY", karm.name, "actions", list(kay["actions"].keys()), "objects", len(kay["objects"]))
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            print("KAY PACK FAILED:", e)
+
+    # 4h) local Endfield Pelica pack (MMD PMX) + stockings + actions
+    if endfield_pack.PELICA_PMX.exists():
+        try:
+            pel = endfield_pack.build_pelica_into_scene(arm, hide_initial=True)
+            parm = pel["arm"]
+            if parm.animation_data is None:
+                parm.animation_data_create()
+            parm.animation_data.action = bpy.data.actions.get("Pelica_idle")
+            if bpy.data.actions.get("Pelica_idle") and getattr(bpy.data.actions["Pelica_idle"], "slots", None):
+                parm.animation_data.action_slot = bpy.data.actions["Pelica_idle"].slots[0]
+            print("PELICA", parm.name, "actions", list(pel["actions"].keys()), "objects", len(pel["objects"]))
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            print("PELICA PACK FAILED:", e)
 
     # restore idle pose for the saved scene
     idle = bpy.data.actions.get("idle")

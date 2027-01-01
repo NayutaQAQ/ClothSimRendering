@@ -8,7 +8,7 @@
 
 ## 面板功能
 
-- **人物**：默认模特（MakeHuman） / 蒂法（`characters_disputed/tifa_blenderkit`） / 玛丽·萝丝 / 玛丽·萝丝·泳装 / 玛丽·萝丝·比基尼（`characters_disputed/marie_rose_rigmodels` 及其变体） / 守岸人·裸足（`characters_disputed/anime_packs/shorekeeper`）。切换人物后，丝袜预设/丹尼尔/袜长/湿润/张力、5 个动作、机位和转台继续可用；本地人物包使用各自自带的发型与服装（发型/上衣下拉在默认模特上生效）。
+- **人物**：默认模特（MakeHuman） / 蒂法（`characters_disputed/tifa_blenderkit`） / 玛丽·萝丝 / 玛丽·萝丝·泳装 / 玛丽·萝丝·比基尼（`characters_disputed/marie_rose_rigmodels` 及其变体） / 守岸人·裸足（`characters_disputed/anime_packs/shorekeeper`） / 小刻·泳装（`characters_disputed/anime_packs/endfield_kay`） / 佩丽卡（`characters_disputed/anime_packs/endfield_pelica`）。切换人物后，丝袜预设/丹尼尔/袜长/湿润/张力、5 个动作、机位和转台继续可用；本地人物包使用各自自带的发型与服装（发型/上衣下拉在默认模特上生效）。
 - **丝袜**：类型（黑丝 60D / 黑丝 45D / 黑丝 30D / 白丝 15D / 白丝 30D / 白丝 45D / 白丝 60D / 哑光肉丝 / 渔网袜 / 珠光黑丝 / 珠光肉丝 / 马油黑丝 / 马油肉丝）、**丹尼尔滑块**（5～200D，纤维粗细：数值越大越厚实越不透；切换丝袜类型时先套用该类型默认丹尼尔，之后可手动覆盖；渔网无丹尼尔输入时自动禁用并忽略）、袜长（连裤 / 过膝 / 及膝）、湿润（干燥 / 涉水 / 雨淋 / 水花）、腿部张力透肤滑杆（大腿比小腿脚踝更透的程度，0 关闭）。30D/45D 由项目层映射到插件对应基础预设（黑丝用 `BLACK_60D` 基底、白丝用 `WHITE_15D` 基底）再写入着色器「丹尼尔厚度 (D)」输入，不改插件本体；共享材质切换预设/湿润时也会显式重写丹尼尔，避免残留上一个值。
 - **动作**：站立待机、挥手、走路、半躺翘二郎腿（带躺椅）、躺着抬腿露脚底（带垫子）；后两个为静态姿势 + 呼吸/脚踝微动循环，自动切换对应机位与道具。半躺姿势右腿抬高跨过左膝、不穿插；躺着姿势整体前移 0.5 m，头部/枕头/垫子均离开背景墙。
 - **造型**：发型（长直发 / 马尾 / 短波波 / 双马尾 / 无）、上衣（白色一字肩长袖 / 白色系带衬衫 / 白色细吊带背心 / 白色罗纹背心 / 白色V领短袖 / 白色无袖衬衫 / 亮片抹胸短裙 / 黑色无袖直筒短裙 / 条纹衬衫+半裙套装 / 无）。前 6 件为浅色柔软面料上衣（CC-BY，作者 punkduck / Mindfront），后 3 件为保留的旧选项；全部经过自动贴合与姿态防穿模处理。蒂法与玛丽·萝丝使用固定人物包服装。
@@ -35,10 +35,10 @@
 - `cloth_cache/`：「人物×服装×动作」布料点缓存目录（`*.pc2` 与 `index.json`，运行时生成/预烘焙）。
 - `assets/`：选用的服装/发型原始文件与 `CREDITS.md`（CC0 与 CC-BY 资产均列明来源与作者）。
 - `characters_local/`：本地合法来源人物包（内容被 `.gitignore` 忽略，不提交/不分享）。
-- `characters_disputed/`：有版权/授权争议的本地人物包（蒂法、玛丽·萝丝及其泳装/比基尼变体、守岸人，仅本地学习，不提交/不分享；各自子目录有 `SOURCE.md` 与 `manifest.json`）。
+- `characters_disputed/`：有版权/授权争议的本地人物包（蒂法、玛丽·萝丝及其泳装/比基尼变体、守岸人、小刻·泳装、佩丽卡，仅本地学习，不提交/不分享；各自子目录有 `SOURCE.md` 与 `manifest.json`）。
 - `validation/`：NeDO / 传统 Cloth 小规模验证脚本与结果（`out/validation_report.json`、`out/validation_sheet.png`）。
 - `CHARACTER_PACKS.md`：人物包目录规范、manifest 字段说明与布料缓存规范。
-- `scripts/`：`build_base.py`（重建基础场景）、`build_viewer.py`（组装 viewer.blend）、`viewer_ui.py`（面板与操作符）、`cloth_backends.py`（NeDO/传统 Cloth 求解与统一 `.pc2` 导出、预滚动过渡）、`cloth_cache.py`（按人物×服装×动作的缓存索引/应用/烘焙编排）、`tifa_pack.py`（蒂法适配器与裙摆拆分）、`marie_pack.py`（玛丽·萝丝适配器与跨源合并）、`pose_lib.py`（世界空间摆姿 + 微动循环）、`cv_props.py`（躺椅/垫子）、`asset_lib.py`/`catalog.py`（资产导入、自动贴合与绑定）、`test_viewer.py`（无头功能测试）、`anime_look.py`（二次元 MMD 材质重建）、`eye_patch.py`（MMD 共面眼层前移与凉鞋岛隐藏）、`barefoot_rebuild.py`（脱鞋后皮肤片裸足重构，依赖 open3d）、`resilk_helper.py`（re-silk 丝袜壳通用生成）、`marie_bikini_pack.py`（玛丽·萝丝比基尼人物包）、`shorekeeper_pack.py`（守岸人裸足人物包）。
+- `scripts/`：`build_base.py`（重建基础场景）、`build_viewer.py`（组装 viewer.blend）、`viewer_ui.py`（面板与操作符）、`cloth_backends.py`（NeDO/传统 Cloth 求解与统一 `.pc2` 导出、预滚动过渡）、`cloth_cache.py`（按人物×服装×动作的缓存索引/应用/烘焙编排）、`tifa_pack.py`（蒂法适配器与裙摆拆分）、`marie_pack.py`（玛丽·萝丝适配器与跨源合并）、`pose_lib.py`（世界空间摆姿 + 微动循环）、`cv_props.py`（躺椅/垫子）、`asset_lib.py`/`catalog.py`（资产导入、自动贴合与绑定）、`test_viewer.py`（无头功能测试）、`anime_look.py`（二次元 MMD 材质重建）、`eye_patch.py`（MMD 共面眼层前移与凉鞋岛隐藏）、`barefoot_rebuild.py`（脱鞋后皮肤片裸足重构，依赖 open3d）、`resilk_helper.py`（re-silk 丝袜壳通用生成）、`marie_bikini_pack.py`（玛丽·萝丝比基尼人物包）、`shorekeeper_pack.py`（守岸人裸足人物包）、`endfield_pack.py`（终末地小刻泳装/佩丽卡人物包：PMX 导入、中文材质与隐藏叠加片处理、赤足/丝袜目标、脚底补洞、5 动作重定向）。
 - `renders/`：面板「渲染当前视角」的输出。
 
 ## 重建（可选）
