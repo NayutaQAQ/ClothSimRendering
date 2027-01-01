@@ -435,6 +435,16 @@ def build_shore_into_scene(src_arm, pack_dir=PACK_DIR, col_name=COL_NAME, hide_i
     # inverse-distance blend only on newly sampled geometry to avoid broad
     # Laplacian smoothing across the MMD ankle-bone transition.
     _transfer_weights(raw, raw_pos, legs, arm, k=4, exact_distance=1e-6)
+    # RE_Pose_Refit projects the stocking shell onto this target after posing.
+    # The original calf is intentionally kept at its source topology for
+    # weighting, but its large triangles create stepped normals when the leg
+    # bends. Smooth only the evaluated projection surface (Armature -> Subsurf)
+    # so the shell follows a continuous calf without changing the source
+    # weights or visible body mesh.
+    target_smooth = legs.modifiers.new("CV_StockingTargetSmooth", "SUBSURF")
+    target_smooth.subdivision_type = "CATMULL_CLARK"
+    target_smooth.levels = 1
+    target_smooth.render_levels = 1
     stock = resilk_helper.make_stockings(legs, col, arm, STOCK_NAME,
                                          clearance=STOCK_CLEARANCE_M)
     _bridge_stocking_ankle_seams(stock)

@@ -45,6 +45,7 @@ updated: 2026-11-06
 - `barefoot_rebuild.py` 新增 `make_stocking_target()`（2 mm 体素下采样 + Poisson depth=7 + Taubin 32，26,793 顶点均匀目标），`shorekeeper_pack.py` 改用它并从原 PMX 迁移蒙皮权重；可见裸足 42.9 万顶点不减面，re-silk 壳 26,983 顶点 / 40.8 s。
 - 重建 viewer.blend 零报错、`test_viewer.py` 全通过；黑丝/白丝/马油黑与 idle/walk/recline/lying 特写复核斜向褶皱消失，对比图 `ClothViewer/_work/shore_stocking_fix/sheet_before_after.png`；详实复盘见 `records/run-20270101-04.md`。
 - 2027-01-01 18:28：守岸人脚部新增 k=4 局部权重混合、脚踝开放环桥接，并关闭撕裂/抽丝材质输入；Blender 全量构建成功，近景残留暗线与受压褶皱如实记录在 `records/run-20270101-05.md`。
+- 2027-01-01 19:40：为守岸人丝袜投影目标增加一级 Catmull-Clark 细分。clay 对照显示半躺姿势环形投影台阶明显减少；躺姿残留横褶皱记录在 `records/run-20270101-06.md`。
 <!-- kb:auto:end -->
 
 ## 查询深度
