@@ -13,10 +13,11 @@ DT = 1 / 60
 
 
 class Fringe:
-    def __init__(self, points):
+    def __init__(self, points, stiffness=0.36):
         self.x = [p.copy() for p in points]
         self.v = [Vector() for p in points]
         self.edges = [b - a for a, b in zip(points, points[1:])]
+        self.stiffness = stiffness
 
     def step(self, root, head_turn, spheres):
         self.x[0] = root
@@ -26,7 +27,7 @@ class Fringe:
             old = self.x[i]
             # The first segment is attached. Angular springs weaken near the tip.
             free = old + self.v[i] * DT + Vector((0, 0, -5 * DT**2))
-            p = free.lerp(parent + target, 1 if i == 1 else 0.36 - i * 0.025)
+            p = free.lerp(parent + target, 1 if i == 1 else max(0.13, self.stiffness - i * 0.025))
             for center, radius in spheres:
                 d = p - center
                 if d.length < radius:
@@ -44,15 +45,19 @@ class Ribbon:
 
     rows, cols = 25, 5
 
-    def __init__(self, centers, capsules):
+    def __init__(self, centers, capsules, width=0.095, axis=0, rows=25, tether=0.0):
         self.capsules = capsules
+        self.rows = rows
+        self.axis = axis
+        self.tether = tether
         t = np.linspace(0, 1, self.rows)
         centers = np.asarray(centers)
         self.path = np.stack([np.interp(t, np.linspace(0, 1, len(c)), c) for c in centers.T], axis=1)
-        self.width = 0.095
+        self.width = width
+        direction = np.eye(3)[axis]
         self.rest = (
             self.path[:, None, :]
-            + np.linspace(-0.5, 0.5, self.cols)[None, :, None] * np.array([self.width, 0.0, 0.0])
+            + np.linspace(-0.5, 0.5, self.cols)[None, :, None] * (self.width * direction)
         ).reshape(-1, 3)
         self.x = self.rest.copy()
         self.v = np.zeros_like(self.x)
@@ -90,13 +95,15 @@ class Ribbon:
         )
         self.contacts = 0
         self.depth = 0.0
+        self.shift = np.zeros(3)
+        self.compliance = self.edges[:, 3].copy()
 
     def bind(self, vertices):
         # Map the two decorative layers to the same triangles, preserving offsets.
         z = self.path[:, 2]
         row = np.interp(vertices[:, 2], z[::-1], np.arange(self.rows)[::-1])
-        cx = np.interp(row, np.arange(self.rows), self.path[:, 0])
-        col = np.clip((vertices[:, 0] - cx) / self.width + 0.5, 0, 1) * (self.cols - 1)
+        cx = np.interp(row, np.arange(self.rows), self.path[:, self.axis])
+        col = np.clip((vertices[:, self.axis] - cx) / self.width + 0.5, 0, 1) * (self.cols - 1)
         i = np.minimum(row.astype(int), self.rows - 2)
         j = np.minimum(col.astype(int), self.cols - 2)
         u, v = col - j, row - i
@@ -114,21 +121,38 @@ class Ribbon:
         )
 
     def step(self, shift):
+        # Feed sharp mouse jumps to the solver in several smaller moves.
+        motion = shift - self.shift
+        count = int(np.ceil(np.linalg.norm(motion) / 0.025))
+        count = min(max(count, 1), 4)
+        if count > 1:
+            self.edges[:, 3] = self.compliance * count**2
+        self.contacts = 0
+        for i in range(1, count + 1):
+            self._substep(self.shift + motion * (i / count), DT / count)
+        if count > 1:
+            self.edges[:, 3] = self.compliance
+        self.shift[:] = shift
+        self.depth = 0.0
+        for start, end, radius in self.capsules:
+            axis = end - start
+            q = self.x[self.w > 0] - (start + shift)
+            d = q - np.clip((q @ axis) / (axis @ axis), 0, 1)[:, None] * axis
+            self.depth = max(self.depth, float(radius - np.linalg.norm(d, axis=1).min()))
+
+    def _substep(self, shift, dt):
         old = self.x.copy()
-        self.x += self.v * DT
-        self.x[:, 2] -= 9.81 * DT**2
+        self.x += self.v * dt
+        self.x[:, 2] -= 9.81 * dt**2
+        if self.tether:
+            self.x += (self.tether * (dt / DT)) * (self.rest + shift - self.x)
         self.x[: self.cols] = self.rest[: self.cols] + shift
         # Soft second row keeps the seam tangent, while the remainder hangs free.
         band = slice(self.cols, 2 * self.cols)
         self.x[band] += 0.4 * (self.rest[band] + shift - self.x[band])
         caps = np.array([[*(a + shift), *(b + shift), r] for a, b, r in self.capsules])
-        self.contacts = _lib.project(
-            self.x, len(self.x), self.w, self.edges, len(self.edges), caps, len(caps), 36
+        iterations = 60 if np.abs(self.v).max() > 0.8 else 36
+        self.contacts += _lib.project(
+            self.x, len(self.x), self.w, self.edges, len(self.edges), caps, len(caps), iterations
         )
-        self.depth = 0.0
-        for start, end, radius in self.capsules:
-            axis = end - start
-            q = self.x - (start + shift)
-            d = q - np.clip((q @ axis) / (axis @ axis), 0, 1)[:, None] * axis
-            self.depth = max(self.depth, float(radius - np.linalg.norm(d, axis=1).min()))
-        self.v = (self.x - old) * (0.94 / DT)
+        self.v = (self.x - old) * (0.94 ** (dt / DT) / dt)

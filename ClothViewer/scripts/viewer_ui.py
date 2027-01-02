@@ -697,7 +697,9 @@ class CV_OT_render(bpy.types.Operator):
             scene.render.engine = "CYCLES"
             scene.cycles.samples = 64
             scene.render.filepath = path
-            bpy.ops.render.render(write_still=True)
+            material = lab.cycles_stocking(scene) if lab else contextlib.nullcontext()
+            with material:
+                bpy.ops.render.render(write_still=True)
         finally:
             scene.cycles.samples = old_samples
             scene.render.engine = old_engine

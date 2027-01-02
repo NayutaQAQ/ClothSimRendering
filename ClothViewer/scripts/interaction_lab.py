@@ -3,6 +3,7 @@
 import math
 import time
 import traceback
+from contextlib import contextmanager
 
 import bpy
 import numpy as np
@@ -10,10 +11,55 @@ from mathutils import Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 from bpy_extras import view3d_utils as view
 from interaction_dynamics import DT, Fringe, Ribbon
+from interaction_look import full_stocking_preview, stocking_material
 
-HAIR = [f"侧发a{i}.L" for i in range(1, 9)]
+HAIR_CHAINS = [
+    *[(f"侧发{side}", [f"侧发a{i}.{side}" for i in range(1, 9)]) for side in ("L", "R")],
+    ("前发中", [f"Bone_Hair{i:03d}_M" for i in range(1, 4)]),
+    *[
+        (f"前发{stem}.{side}", [f"Bone_Hair{stem}1_{side}", f"Bone_Hair{stem}2_{side}"])
+        for stem in ("00", "01", "02", "03", "05")
+        for side in ("L", "R")
+    ],
+    ("后发", [f"后发{i}" for i in range(1, 9)]),
+]
 ARM = ("腕.L", "ひじ.L", "手首.L")
 ACTIVE = None
+
+
+class LegSurface:
+    """Outermost leg depth along one direction, in the fixed standing pose."""
+
+    size = 161
+    step = 0.005
+
+    def __init__(self, tree, axis, sign):
+        self.axis = axis
+        self.sign = sign
+        tangent = 1 - axis
+        ray = [0.0, 0.0, 0.0]
+        ray[axis] = -sign
+        origin = [0.0, 0.0, 0.0]
+        origin[axis] = 0.55 * sign
+        depth = np.full((self.size, self.size), -0.5)
+        for iz, j in np.ndindex(depth.shape):
+            origin[tangent] = (j - 80) * self.step
+            origin[2] = 0.3 + iz * self.step
+            hit = tree.ray_cast(origin, ray, 1.0)[0]
+            if hit is not None:
+                depth[iz, j] = hit[axis] * sign
+        # Rear ribbon ornaments contain long triangles that can cross the leg
+        # silhouette between sampled vertices. Widen that contact envelope.
+        border = 4 if axis == 1 and sign == 1 else 2
+        padded = np.pad(depth, border, constant_values=-0.5)
+        kernel = 2 * border + 1
+        self.depth = np.lib.stride_tricks.sliding_window_view(padded, (kernel, kernel)).max(axis=(2, 3))
+
+    def separate(self, vertices, delta):
+        j = np.rint(vertices[:, 1 - self.axis] / self.step + 80).astype(int).clip(0, self.size - 1)
+        iz = np.rint((vertices[:, 2] - 0.3) / self.step).astype(int).clip(0, self.size - 1)
+        gap = self.depth[iz, j] + 0.004 - vertices[:, self.axis] * self.sign
+        delta[:, self.axis] += self.sign * np.maximum(0.0, gap)
 
 
 def solve_arm(shoulder, elbow, wrist, goal):
@@ -41,22 +87,31 @@ class Session:
         anim = self.arm.animation_data
         self.action, self.slot = anim.action, anim.action_slot
         self.frame = scene.frame_current
-        self.saved = {n: self.pb[n].matrix_basis.copy() for n in (*ARM, "センター", "頭", *HAIR)}
+        hair_bones = [name for _, chain in HAIR_CHAINS for name in chain]
+        self.saved = {
+            n: self.pb[n].matrix_basis.copy() for n in (*ARM, "センター", "頭", "上半身2", *hair_bones)
+        }
         self.rot = {n: self.pb[n].matrix.to_quaternion() for n in self.saved}
         self.base = {n: self.pb[n].head.copy() for n in self.saved}
-        self.ends = [self.pb[n].tail.copy() for n in HAIR]
+        self.hair_paths = {
+            name: [self.pb[n].head.copy() for n in chain] + [self.pb[chain[-1]].tail.copy()]
+            for name, chain in HAIR_CHAINS
+        }
         self.legs = bpy.data.objects["Shore_Legs"]
         self.legs_hidden = self.legs.hide_viewport
         self.wall = bpy.data.objects.get("BackWall")
         self.wall_hidden = self.wall.hide_get() if self.wall else False
         self.frozen = []
-        self.preview_mat = None
+        self.stock_copy = None
+        self.stock_source = None
+        self.stock_materials = {}
+        self.fine_stock = True
         self.key = self.basis = None
         self.use_hair = self.use_cloth = True
         self.dropped = 0
         self.closed = False
         try:
-            self.prepare_ribbon()
+            self.prepare_cloth()
             self.freeze_lower_body()
             self.legs.hide_viewport = True
             if self.wall:
@@ -76,14 +131,6 @@ class Session:
             if src.hide_get():
                 continue
             mesh = bpy.data.meshes.new_from_object(src.evaluated_get(dg), depsgraph=dg)
-            if name == "Shore_Legs_Stockings" and mesh.materials:
-                # The Cycles material uses stochastic transparency. Only change
-                # EEVEE flags on a private copy for interactive navigation.
-                self.preview_mat = mesh.materials[0].copy()
-                self.preview_mat.surface_render_method = "BLENDED"
-                self.preview_mat.use_transparency_overlap = False
-                self.preview_mat.use_backface_culling = True
-                mesh.materials[0] = self.preview_mat
             obj = bpy.data.objects.new("CV_Lab_" + name, mesh)
             self.scene.collection.objects.link(obj)
             obj.matrix_world = src.matrix_world
@@ -91,47 +138,114 @@ class Session:
             self.frozen.append((src, obj, src.hide_render))
             src.hide_viewport = True
             src.hide_render = True
+            if name == "Shore_Legs_Stockings" and mesh.materials:
+                self.stock_copy = obj
+                self.stock_source = mesh.materials[0]
+                self.set_stock_engine("CYCLES" if self.scene.render.engine == "CYCLES" else "EEVEE")
 
-    def prepare_ribbon(self):
+    def set_stock_engine(self, engine):
+        if self.stock_copy is not None:
+            if engine not in self.stock_materials:
+                self.stock_materials[engine] = stocking_material(self.stock_source, engine)
+            mat = self.stock_materials[engine]
+            if engine == "EEVEE" and self.fine_stock:
+                if "EEVEE_FINE" not in self.stock_materials:
+                    fine = mat.copy()
+                    fine.name = "CV_Lab_" + mat.name + "_Fine"
+                    fine.use_fake_user = False
+                    full_stocking_preview(fine)
+                    self.stock_materials["EEVEE_FINE"] = fine
+                mat = self.stock_materials["EEVEE_FINE"]
+            self.stock_copy.data.materials[0] = mat
+
+    @contextmanager
+    def cycles_material(self):
+        old = self.stock_copy.active_material if self.stock_copy is not None else None
+        try:
+            self.set_stock_engine("CYCLES")
+            yield
+        finally:
+            if old is not None:
+                self.stock_copy.data.materials[0] = old
+
+    def prepare_cloth(self):
         m = self.body
         if m.data.shape_keys:
             raise RuntimeError("实验需要没有形态键的原始 Shore_Body")
-        groups = {g.index for g in m.vertex_groups if g.name.startswith("飘带") and g.name.endswith(".L")}
-        indices = {
-            j
-            for p in m.data.polygons
-            if m.material_slots[p.material_index].name in {"后蝴蝶结", "后蝴蝶结内"}
-            for j in p.vertices
-        }
-        self.ids = np.array(
-            sorted(
-                i
-                for i in indices
-                if any(g.group in groups and g.weight > 0 for g in m.data.vertices[i].groups)
-            )
-        )
+        by_material = {}
+        slot_labels = [slot.name for slot in m.material_slots]
+        for p in m.data.polygons:
+            by_material.setdefault(slot_labels[p.material_index], set()).update(p.vertices)
+        group_names = [group.name for group in m.vertex_groups]
         self.coords = np.empty(len(m.data.vertices) * 3, np.float32)
         m.data.vertices.foreach_get("co", self.coords)
-        self.orig = self.coords.reshape(-1, 3)[self.ids].copy()
-        # A back-facing ribbon stays behind the legs. Sample the posed rear
-        # surface once; in this mode both legs move rigidly with the root.
+        original = self.coords.reshape(-1, 3).copy()
+        # Both legs move rigidly with the root in this mode.
         ev = m.evaluated_get(bpy.context.evaluated_depsgraph_get())
         posed = np.empty_like(self.coords)
         ev.data.vertices.foreach_get("co", posed)
         posed = posed.reshape(-1, 3)
-        self.posed = posed[self.ids].copy()
+        self.posed = posed.copy()
         faces = [
             tuple(p.vertices) for p in m.data.polygons if m.material_slots[p.material_index].name == "腿"
         ]
         tree = BVHTree.FromPolygons(posed, faces)
-        self.rear = np.full((161, 121), -0.5)
-        for iz, ix in np.ndindex(self.rear.shape):
-            hit = tree.ray_cast(((ix - 60) * 0.005, 0.55, 0.3 + iz * 0.005), (0, -1, 0), 1.0)[0]
-            if hit is not None:
-                self.rear[iz, ix] = hit.y
-        padded = np.pad(self.rear, 2, constant_values=-0.5)
-        self.rear = np.lib.stride_tricks.sliding_window_view(padded, (5, 5)).max(axis=(2, 3))
-        self.path = [self.pb[f"飘带{i}.L"].head.copy() for i in range(1, 10)]
+        surfaces = {(axis, sign): LegSurface(tree, axis, sign) for axis in (0, 1) for sign in (-1, 1)}
+        self.cloth = {}
+        for side in ("L", "R"):
+            tag = 1 if side == "L" else -1
+            # The last MMD bone is a tip marker whose tail points upward.
+            specs = [
+                (
+                    f"后飘带.{side}",
+                    ("后蝴蝶结", "后蝴蝶结内"),
+                    ("飘带",),
+                    [f"飘带{i}.{side}" for i in range(1, 10)],
+                    (1, 1),
+                    dict(),
+                ),
+                # The two layers at the front share a field so that the surface
+                # decoration follows the skirt rather than flapping through it.
+                (
+                    f"前裙片.{side}",
+                    ("腿前", "前带子"),
+                    ("前skirt_", "前带子_"),
+                    [f"前带子_{i}_2.{side}" for i in range(14)],
+                    (1, -1),
+                    dict(width=0.15, rows=15, tether=0.14),
+                ),
+                (
+                    f"侧裙摆.{side}",
+                    ("裙子侧面",),
+                    ("スカート_", "2スカート_"),
+                    [f"スカート_{i}_3.{side}" for i in range(6)],
+                    (0, tag),
+                    dict(width=0.19, axis=1, rows=13, tether=0.19),
+                ),
+            ]
+            for name, materials, prefixes, chain, direction, options in specs:
+                indices = set.union(*(by_material[n] for n in materials))
+                groups = {
+                    idx
+                    for idx, bone in enumerate(group_names)
+                    if bone.startswith(prefixes) and bone.endswith(f".{side}")
+                }
+                other = {
+                    idx
+                    for idx, bone in enumerate(group_names)
+                    if bone.startswith(prefixes) and bone.endswith(f".{'R' if side == 'L' else 'L'}")
+                }
+                ids = np.array(
+                    [
+                        i
+                        for i in sorted(indices)
+                        if sum(g.weight for g in m.data.vertices[i].groups if g.group in groups)
+                        > sum(g.weight for g in m.data.vertices[i].groups if g.group in other)
+                    ],
+                    dtype=np.intp,
+                )
+                path = [self.pb[n].head.copy() for n in chain]
+                self.cloth[name] = (ids, original[ids].copy(), path, surfaces[direction], options)
         self.capsules = [
             (np.array(self.pb["足D." + side].head), np.array(self.pb["ひざD." + side].head), 0.092)
             for side in "LR"
@@ -147,10 +261,19 @@ class Session:
         self.shift = Vector()
         self.angle = 0.0
         self.goal = self.base[ARM[-1]].copy()
-        self.hair = Fringe([self.base[HAIR[0]], *self.ends])
-        self.sheet = Ribbon(self.path, self.capsules)
-        self.sheet.bind(self.orig)
-        self.write_sheet()
+        self.hair = {name: Fringe(points) for name, points in self.hair_paths.items()}
+        self.sheets = {}
+        for name, (ids, original, path, surface, options) in self.cloth.items():
+            # The side panels attach inside the wide pelvis proxy used for the
+            # rear ribbons. Use thigh proxies here, and the sampled leg surface
+            # at display resolution, so the two constraints do not fight.
+            capsules = self.capsules
+            if surface.axis == 0:
+                capsules = [(a, b, 0.072) for a, b, _ in capsules[:2]]
+            sheet = Ribbon(path, capsules, **options)
+            sheet.bind(self.posed[ids])
+            self.sheets[name] = (ids, original, sheet, surface)
+        self.write_sheets()
         self.position_root()
         self.wake()
 
@@ -176,13 +299,13 @@ class Session:
         self.rotate(ARM[1], upper.inverted() @ lower)
         self.rotate("頭", Quaternion((0, 0, 1), self.angle))
 
-    def write_sheet(self):
-        delta = self.sheet.offsets(np.asarray(self.shift))
-        v = self.posed + delta
-        ix = np.rint(v[:, 0] * 200 + 60).astype(int).clip(0, 120)
-        iz = np.rint((v[:, 2] - 0.3) * 200).astype(int).clip(0, 160)
-        delta[:, 1] += np.maximum(0.0, self.rear[iz, ix] + 0.004 - v[:, 1])
-        self.coords.reshape(-1, 3)[self.ids] = self.orig + delta
+    def write_sheets(self):
+        coords = self.coords.reshape(-1, 3)
+        shift = np.asarray(self.shift)
+        for ids, original, sheet, surface in self.sheets.values():
+            delta = sheet.offsets(shift)
+            surface.separate(self.posed[ids] + delta, delta)
+            coords[ids] = original + delta
         self.key.data.foreach_set("co", self.coords)
         self.body.data.update()
 
@@ -190,21 +313,28 @@ class Session:
         turn = Quaternion((0, 0, 1), self.angle)
         if self.use_hair:
             head = self.base["頭"] + self.shift
-            root = head + turn @ (self.base[HAIR[0]] - self.base["頭"])
             spheres = [
                 (head + Vector((0, 0, 0.06)), 0.064),
                 (head + Vector((0, 0, -0.05)), 0.038),
                 (self.base["腕.L"] + self.shift, 0.06),
+                (self.base["上半身2"] + self.shift, 0.12),
             ]
-            self.hair.step(root, turn, spheres)
-            prev = turn
-            for i, n in enumerate(HAIR):
-                delta = self.hair.edges[i].rotation_difference(self.hair.x[i + 1] - self.hair.x[i])
-                self.rotate(n, prev.inverted() @ delta)
-                prev = delta
+            for chain_name, chain in HAIR_CHAINS:
+                sim = self.hair[chain_name]
+                root = head + turn @ (self.base[chain[0]] - self.base["頭"])
+                sim.step(root, turn, spheres)
+                prev = turn
+                for i, bone in enumerate(chain):
+                    delta = sim.edges[i].rotation_difference(sim.x[i + 1] - sim.x[i])
+                    self.rotate(bone, prev.inverted() @ delta)
+                    prev = delta
         if self.use_cloth:
-            self.sheet.step(np.asarray(self.shift))
-        speed = max(max(v.length for v in self.hair.v), float(np.abs(self.sheet.v).max()))
+            for _, _, sheet, _ in self.sheets.values():
+                sheet.step(np.asarray(self.shift))
+        speed = max(
+            max(v.length for sim in self.hair.values() for v in sim.v),
+            max(float(np.abs(sheet.v).max()) for _, _, sheet, _ in self.sheets.values()),
+        )
         self.idle = self.idle + 1 if speed < 0.004 else 0
 
     def tick(self):
@@ -217,7 +347,7 @@ class Session:
         for _ in range(min(4, steps)):
             self.step()
         if steps and self.use_cloth:
-            self.write_sheet()
+            self.write_sheets()
 
     def close(self):
         if self.closed:
@@ -233,8 +363,9 @@ class Session:
             mesh = obj.data
             bpy.data.objects.remove(obj, do_unlink=True)
             bpy.data.meshes.remove(mesh)
-        if self.preview_mat:
-            bpy.data.materials.remove(self.preview_mat)
+        for material in self.stock_materials.values():
+            if material != self.stock_source:
+                bpy.data.materials.remove(material)
         for k in (self.key, self.basis):
             if k is not None:
                 self.body.shape_key_remove(k)
@@ -306,6 +437,26 @@ def stop():
             op.area.tag_redraw()
         if op.playing and not op.win.screen.is_animation_playing:
             bpy.ops.screen.animation_play()
+
+
+@contextmanager
+def cycles_stocking(scene):
+    if ACTIVE:
+        with ACTIVE.sim.cycles_material():
+            yield
+    elif scene.cv.character == "SHORE":
+        stock = bpy.data.objects["Shore_Legs_Stockings"]
+        source = stock.active_material
+        mat = stocking_material(source, "CYCLES")
+        try:
+            stock.active_material = mat
+            yield
+        finally:
+            stock.active_material = source
+            if mat != source:
+                bpy.data.materials.remove(mat)
+    else:
+        yield
 
 
 class CV_OT_interact(bpy.types.Operator):
@@ -429,8 +580,16 @@ class CV_OT_lab_option(bpy.types.Operator):
                 ACTIVE.sim.reset()
         elif self.mode == "back" or self.mode == "front":
             setup_view(c.space_data, self.mode == "back")
+        elif self.mode == "stock_detail":
+            if ACTIVE:
+                sim = ACTIVE.sim
+                sim.fine_stock = not sim.fine_stock
+                if c.scene.render.engine == "BLENDER_EEVEE":
+                    sim.set_stock_engine("EEVEE")
         else:
-            c.scene.render.engine = "BLENDER_EEVEE" if self.mode == "eevee" else "CYCLES"
+            c.scene.render.engine = "CYCLES" if self.mode == "cycles" else "BLENDER_EEVEE"
+            if ACTIVE:
+                ACTIVE.sim.set_stock_engine("CYCLES" if self.mode == "cycles" else "EEVEE")
             sp = c.space_data
             sp.shading.type = "MATERIAL" if self.mode == "material" else "RENDERED"
             sp.shading.use_scene_lights = sp.shading.use_scene_world = True
@@ -465,6 +624,12 @@ class CV_PT_interaction(bpy.types.Panel):
         row = self.layout.row(align=True)
         row.operator("cv.interact", text="退出交互" if ACTIVE else "开启交互", depress=bool(ACTIVE))
         row.operator("cv.lab_option", text="复位").mode = "reset"
+        if ACTIVE:
+            row = self.layout.row(align=True)
+            row.label(text=f"{len(ACTIVE.sim.hair)} 束头发 · {len(ACTIVE.sim.sheets)} 块衣料")
+            row.operator(
+                "cv.lab_option", text="精细袜面", depress=ACTIVE.sim.fine_stock
+            ).mode = "stock_detail"
         self.layout.label(text="左键拖蓝点 · 中键绕看 · Esc 取消")
 
 

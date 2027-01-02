@@ -3,13 +3,16 @@
 import bpy
 import traceback
 import math
+import sys
 import time
 import json
 import numpy as np
 from pathlib import Path
 import interaction_lab as lab
 
-out = Path(bpy.data.filepath).parent / "_work/interaction"
+light = "--light" in sys.argv
+out = Path(bpy.data.filepath).parent / "_work/interaction" / ("expanded_light" if light else "expanded")
+out.mkdir(parents=True, exist_ok=True)
 clock = time.perf_counter
 frames = []
 pending = []
@@ -30,6 +33,21 @@ def run():
     w = bpy.context.window_manager.windows[0]
     op = lab.ACTIVE
     s = op.sim
+    if light:
+        s.fine_stock = False
+        s.set_stock_engine("EEVEE")
+        yield 2.0
+    print(
+        "COVERAGE",
+        len(s.hair),
+        len(s.sheets),
+        sum(len(sheet.x) for _, _, sheet, _ in s.sheets.values()),
+        op.region.width,
+        op.region.height,
+        s.stock_copy.active_material.name,
+        flush=True,
+    )
+    assert len(s.hair) == 14 and len(s.sheets) == 6
     print("START", s.idle, s.dropped, flush=True)
     handler = bpy.types.SpaceView3D.draw_handler_add(draw, (), "WINDOW", "POST_PIXEL")
 
@@ -66,11 +84,14 @@ def run():
         event("LEFTMOUSE", "RELEASE", x + dx, y + dy)
         end = clock()
         d = np.diff(frames) * 1000
+        draw_rate = len(frames) / (end - start)
+        p95 = np.percentile(d, 95)
+        response = np.percentile(latency, 95)
         print(
             "STATS",
             name,
-            len(frames) / (end - start),
-            np.percentile(d, 95),
+            draw_rate,
+            p95,
             max(d),
             s.dropped - drop,
             s.shift,
@@ -78,15 +99,23 @@ def run():
             s.goal,
             flush=True,
         )
-        print("EVENT_TO_DRAW", len(latency), np.percentile(latency, 95), flush=True)
+        print("EVENT_TO_DRAW", len(latency), response, flush=True)
         (out / f"input{i}.json").write_text(
-            json.dumps(dict(start=start, stop=end, frames=frames, latency=latency))
+            json.dumps(dict(start=start, stop=end, frames=frames, latency=latency, dropped=s.dropped - drop))
         )
+        assert draw_rate >= 30 and p95 <= 50 and response <= 100
         yield 0.6
         shot(f"input{i}")
         if i == 1:
             lab.setup_view(op.area.spaces.active, True)
             yield 0.5
+    current_pose = (s.shift.copy(), s.angle, s.goal.copy())
+    with bpy.context.temp_override(window=w, area=op.area, region=op.region):
+        bpy.ops.cv.lab_option(mode="cycles")
+        assert s.stock_copy.active_material.get("re_silk_engine") == "CYCLES"
+        bpy.ops.cv.lab_option(mode="eevee")
+        assert s.stock_copy.active_material.get("re_silk_engine") == "EEVEE"
+    assert lab.ACTIVE.sim is s and current_pose == (s.shift, s.angle, s.goal)
     s.reset()
     yield 1
     lab.stop()

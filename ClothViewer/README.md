@@ -141,9 +141,10 @@ $bl = 'D:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
 
 双击 **`启动守岸人交互实验.bat`**，打开 `viewer_lab.blend`，默认守岸人站姿、EEVEE 实时渲染、自动进入交互。等蓝色圆点出现后再操作。正式入口仍打开原来的 `viewer.blend`。参见[执行方案和实测](Blender实时交互验证方案.md)。
 
-- 左键拖「手腕」控制角色左臂，松手保持；横向拖「转头」，观察角色左侧发穗；点「侧后看飘带」后左右拖「平移」，观察腰后左飘带。另一侧保留原始绑定作对照。
+- 左键拖「手腕」控制角色左臂，松手保持；横向拖「转头」，观察刘海、侧发和后发；点「侧后看飘带」后左右拖「平移」，观察双侧后飘带和裙摆。前裙片在正面更容易看清。
 - 中键旋转、滚轮缩放。按 Esc 取消当前拖动，空闲时按 Esc 退出；「复位」回到进入时的姿势。修改动作、角色、丝袜设置或保存前会退出交互，以免临时状态写入工程。回到守岸人站姿后可再次开启。
-- 适用范围：站姿小范围拖动。只有手臂做关节求解，移动身体时双脚跟随整体平移；一束侧发和一条带尾有实时动力学，不含全身接触、全裙自碰撞或躺姿。无需预烘焙。预览使用当前站姿的脚部和丝袜网格副本，透明混合与 Cycles 成图会有差别。出图使用场景相机。
+- 实验版默认启用「精细袜面」，用原生 EEVEE 材质保留更完整的半透明和织物高光效果。关闭可切到轻量预览；切换保留当前姿势。出图继续使用场景相机和 Cycles 材质。
+- 适用范围：站姿小范围拖动。14 条发束骨链和六块衣料（两个后飘带、两个前裙片、两个侧裙摆）实时更新，无需预烘焙。移动身体时双脚会一起平移。测试覆盖选区布面与腿部的接触，尚未验证衣料互相碰撞、全身接触或躺姿。
 
 本机已有实验副本和编译结果。其他 Windows x64 机器需要包含 `Shore.rig` 的本地 `viewer.blend`、便携 Blender 及 Visual Studio C++ 工具。首次启动缺少动态库或实验副本时，批处理会尝试构建。更新代码后关闭实验窗口，在 `ClothViewer/` 下执行以下命令重建（会覆盖实验副本，先另存自己的修改）：
 
@@ -151,7 +152,8 @@ $bl = 'D:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
 .\scripts\build_ribbon.bat
 .\BlenderPortable\blender.exe -b viewer.blend --python-exit-code 1 --python scripts/build_lab.py
 .\BlenderPortable\blender.exe -b viewer_lab.blend --python-exit-code 1 --python validation/interaction_motion.py
+.\BlenderPortable\blender.exe -b viewer_lab.blend --python-exit-code 1 --python validation/interaction_motion.py -- --stress
 .\BlenderPortable\blender.exe --enable-event-simulate -t 8 --window-geometry 160 80 1760 1080 viewer_lab.blend --python validation/interaction_gui.py
 ```
 
-前台验证自动退出，日志看 `PASS`；几何测试通过时显示 `RESTORE PASS`。同样窗口参数去掉 `--enable-event-simulate`，替换为 `--python validation/interaction_viewport.py -- A B C` 可测试三种模式，`--python validation/interaction_settle.py` 可采集停手后的对比图。结果仅保存在本机 `_work/interaction/`。
+前台验证自动退出，日志看 `PASS`；末尾可加 `-- --light` 对比轻量袜面。几何测试通过时显示 `RESTORE PASS`。后台执行 `validation/eevee_material_check.py` 可在同一机位复现旧版、轻量、精细 EEVEE 与 Cycles 的比较。结果仅保存在本机 `_work/interaction/`。
