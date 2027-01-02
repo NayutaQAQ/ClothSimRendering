@@ -246,3 +246,53 @@ EEVEE 与材质预览在首张采样图已经能辨认服装边缘，约 0.4 秒
 ```
 
 末行加 `--sync` 测同步。手动使用床面实验批处理，勿保存临时状态。参考：[NeDO 衣物说明](https://github.com/Ni-zav/nedo-blender/blob/main/docs/GARMENTS.md)、[表面变形](https://docs.blender.org/manual/en/latest/modeling/modifiers/deform/surface_deform.html)。
+
+## 11. 飘带布面抓取和显卡后端对照（2027-01-03）
+
+继续使用同一固定躺姿、床面、220 点代理网格及原始外观。鼠标先选中画面里真正可见的飘带三角面，再牵引同侧简化布面的最近三角形，跳过原有固定点。用 NeDO 的软附着沿当前视角拖动，释放时只解除新增附着，保留当时的位置和速度。实验窗口仍默认 NeDO CPU 异步，正式查看器、EEVEE 实时预览和站姿骨骼交互保持原样。
+
+**外观诊断。** 本轮按原始三角面顺序重新统计，旧表使用了顶点集合的顺序，贴近共面的面片计数会有差异；下表全部按本轮同一口径。原始躺姿检出 185 对，铺开后第 1 帧为 515 对，其中同材质移动区域 419 对、跨材质移动区域 10 对、两片都不随飘带移动的区域 86 对。NeDO CPU 末帧同材质移动区域为 2,709 对，跨材质为 134 对。只拆内外材质，解决不了同一材质里的主要交叉。
+
+- 直接放大分层厚度到 0.18，NeDO 末帧交叉减少，但外观最低进床约 11.7 mm；试用两层共用的下表面作为厚度基准，0.38 档保持在床上，却出现最多 144 对与身体选区相交。
+- 将绑定网格换成四边面，NeDO 峰值降到 2,441 对，原生 Cloth 升到 11,951 对。Blender 的修正平滑（Corrective Smooth，尽量保留原形地平滑变形）也没有对两组都改善。以上保留为可复现实验参数，均未换成默认绑定。
+
+| 48 帧同场景回放 | 装饰交叉峰值 | 可见双带最低离床 | 左右带互穿 / 与身体选区相交 | 蝴蝶结区单边最大增长 |
+|---|---:|---:|---:|---:|
+| NeDO 1.7.0 CPU（处理器） | 2,929 对 | 1.06 mm | 0 / 0 | 约 0.76 mm |
+| NeDO 1.7.0 CUDA（英伟达显卡计算） | 2,833 对 | 1.20 mm | 0 / 0 | 0.59 mm |
+| Blender Cloth | 8,177 对 | 1.65 mm | 0 / 0 | 4.36 mm |
+| Newton 1.9.0，VBD（Vertex Block Descent，按点轮流求解），CUDA，8 mm 接触半径 | 742 对 | 1.45 mm | 0 / 0 | 0.45 mm |
+
+上表按相交三角面对计数，不等于穿洞个数。Newton 三组接触半径 4 / 7 / 8 mm 的外观最低离床是 −2.55 / 0.45 / 1.45 mm，装饰峰值为 754 / 736 / 742 对；9 mm 增至 780 对，没继续加大。两后端材料和接触参数没有标定为同一块实物布，这里比较的是本场景的候选配置。当前保留 8 mm 的 Newton 作为下一轮候选。
+
+NeDO 已确认用 PyTorch 2.11.0+cu128 在 RTX 5070 Ti 上实际运行 CUDA，未回退。CUDA 只负责神经网络计算，碰撞和材料计算仍在 CPU。连续独立复测，NeDO 烘焙稳定阶段 CPU / CUDA 约 110 / 116 ms 每步，含初始化的整段耗时约 5.28 / 7.44 秒，未见稳定提速。Newton 使用 Warp 1.20.1。8 mm 配置把重复的显卡指令录成 CUDA Graph（重复调用时直接重放），热缓存复测平均 15.4 ms，P95（95% 的步耗时不超过此值）17.6 ms，包含从显卡读回代理点；不含首次编译、Blender 变形、绘制和鼠标同步。4 mm 的普通调用首轮曾编译约 51 秒，之后仍约 77 ms/步。**Newton 已验证离线求解和回放，前台实时抓取待验证。**
+
+| 前台 1760×1080，左/右带尾和中段各一次自动鼠标拖动 | 成功 | 每秒实际完成模拟步 | 绘制间隔 P95 | 最长物理间隔 |
+|---|---:|---:|---:|---:|
+| NeDO CPU 异步（默认） | 4/4 | 15.50 | 21.2 ms | 94.7 ms |
+| NeDO CPU 同步 | 4/4 | 18.78 | 58.4 ms | 80.9 ms |
+| NeDO CUDA 异步 | 4/4 | 7.04 | 20.2 ms | 505.0 ms |
+
+成功指选中正确一侧和段位、带面抬高超过 20 mm、水平位移超过 15 mm、释放后回落超过 15 mm，且支撑点移动小于 1 mm。默认模式整段外观距床至少 1.31 mm；每条轨迹的起始、最高和结束三个取样均未检出带间或与身体选区相交，装饰交叉峰值仍达 12,337 对。接触抽样在计时结束后统计，床面间距则每个模拟步统计。绘制可重复使用同一模拟状态，不能用绘制次数代替模拟帧。**交互逻辑通过，外观和每秒 30 个物理步目标都未通过。** 下一步仍先处理双带：根据原网格的实际连续布片拆分模拟层及装饰绑定，确认铺开初态后，用 Newton 验证相同四点轨迹的外观接触和前台速度。裙摆和头发暂不扩大；头发后续继续复用骨链并参考 VRM SpringBone（发束弹簧骨骼）。
+
+从 `ClothViewer` 运行。以下依赖安装与实验产物留在 `_work`；Newton 在 Blender 外运行。若已装 CUDA 版 PyTorch，`CV_NEDO_TORCH_DIR` 应指向适配 Blender Python 3.13 且含 `torch` 的目录。
+
+```powershell
+# 同一姿势基准与可选拟合变体。--device CUDA 强制验证设备，回退会报错。
+.\BlenderPortable\blender.exe -b viewer.blend -t 8 --python-exit-code 1 --python validation/shorekeeper_bed_backend_compare.py -- nedo --label basecpu
+.\BlenderPortable\blender.exe -b viewer.blend -t 8 --python-exit-code 1 --python validation/shorekeeper_bed_backend_compare.py -- nedo --fit-layers --depth-scale .38 --label fit38
+
+# 交换简化布和碰撞体，再以同一套外观验证 Newton 缓存。
+uv pip install --python 3.12 --target _work/newton-env newton==1.9.0 warp-lang==1.20.1
+.\BlenderPortable\blender.exe -b viewer.blend -t 8 --python-exit-code 1 --python validation/shorekeeper_bed_backend_compare.py -- export --label newton_r.008
+$previousPythonPath = $env:PYTHONPATH
+try {
+    $env:PYTHONPATH = (Resolve-Path _work/newton-env).Path
+    & (uv python find 3.12) validation/newton_bed_probe.py _work/bed_pair/newton_r.008.npz _work/bed_pair/newton_r.008_frames.npz --capture --contact-radius .008
+} finally {
+    $env:PYTHONPATH = $previousPythonPath
+}
+.\BlenderPortable\blender.exe -b viewer.blend -t 8 --python-exit-code 1 --python validation/shorekeeper_bed_backend_compare.py -- newton --label newton_r.008
+```
+
+鼠标自动测试沿用第 10 节的 `-- auto` 命令，可追加 `--sync` 或 `--cuda`，输出 `_work/bed_pair/grab_*`，日志 `LIVE PASS` 仅代表这四次操作通过。后台结果见 `basecpu.json`、`basecloth.json`、`depth06cuda.json`、`newton_r.008.json`；显卡计时见 `_work/newton-final.log`。参考：[NeDO Blender](https://github.com/Ni-zav/nedo-blender)、[Newton](https://github.com/newton-physics/newton)。
