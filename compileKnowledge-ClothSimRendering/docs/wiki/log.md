@@ -131,3 +131,8 @@ updated: 2026-11-06
 - 渲染适配：`anime_look.py` 补中文材质分类（面/肌/素体皮肤、目/目白/目HL/睫眉眼层、发/尾头发、发影/目影黑色半透明阴影面片）与 `.001` 基名匹配；默认隐藏材质（佩丽卡 alpha=0 `表情` 同面叠加片）改为**删除面片**，修复共面透明层导致主光线跳过真实脸的灰褐脸；佩丽卡删除前凸 `口内` 保持闭口；修复 mmd_tools `mmd_armature` 与 resilk_helper `Armature` 叠加造成双倍蒙皮。
 - 丝袜壳：Kay 复制 `素体·腿足`（16,402 顶点、保留原权重）、Pelica 复制 `丝袜` 腿面（1,861 顶点、底层改肤色）作 re-silk 目标；新增 `endfield_pack._close_stocking_foot_holes()` 补合脚底开放边界（Kay 55 环约 81 cm²，Pelica 2 环约 159 cm²；黑丝内壁掩盖、白丝/抬脚露肤的根因），加 `CV_BodyClear` 防姿势穿模。
 - 查看器：新增 `endfield_pack.py`（`build_kay_into_scene` / `build_pelica_into_scene`）、`KAY`/`PELICA` 人物枚举、隐藏集合、丝袜/骨架/动作映射、布料缓存映射与两条回归测试；重建 `viewer.blend` 5 分 33 秒零报错（88 张图包），`test_viewer.py` 全通过；小刻/佩丽卡 5 动作与多丝袜预设视觉复核正常，验收图 `_work/endfield_final/sheet_endfield.png`；复盘见 `records/run-20270102-02.md`。
+
+## [2027-01-02] 17:28 +08:00 | build | 守岸人胸口/颈肩/腰部灰褐半透明修复
+- 只读分析用户提供的同底模参考工程 `守岸人-MonsoonFinal`：EEVEE + `ShaderToRGB` 三阶卡通自发光，完全不接 alpha 透明；`ZZZ_上身衣纱`（4336 面）替换原 `胸前`（4336 面）并去掉 `Alpha_D` 贴图的 alpha 通道、提亮暗部；独立 `ZZZ_素体·蕾丝内衣` 提供不透明肤色；`HideReplacedBase` 显式隐藏替换/冲突面。
+- 顶点量化共面检测定位本地根因：`声痕`（mean alpha 0.003）1948 面与 `胸口` 皮肤 1948 面双向 100% 共面，Cycles 主光线先命中共面透明层并跳过皮肤看到暗处，导致胸口/颈肩/腰部灰褐半透明；`MI_Bangs+`、眼睛高光与局部贴花经核验须保留。
+- `ClothViewer/scripts/anime_look.py` 新增 `_delete_coplanar_invisible_overlays()`：自动识别并删除与实体层 1:1 共面的近全透明 overlay 面；`run_final_looks.py` 全量 7 模型 42 视角重渲染零报错，守岸人 6 视角肤色恢复白皙、装饰清晰、背面正常；对比图 `_work/ref_monsoon/sheet_shorekeeper_chest_fix.png`；详见 `records/run-20270102-03.md`。

@@ -345,6 +345,12 @@ def rebuild_materials(alpha_force_opaque=(), alpha_force_transparent=(), alpha_i
                   "covA=", r["alpha_cov"], "matA=", round(r["mat_alpha"], 2), "emit=", r["emit"])
     if hidden_slots:
         _delete_hidden_material_faces(hidden_slots)
+    # Coplanar near-invisible decals (e.g. 守岸人 声痕, 1948 faces exactly overlapping 胸口):
+    # in Cycles the primary ray hits the transparent decal first, offsets past the coincident
+    # skin surface and sees the dark body interior -> chest/neck/waist turn grey-brown & see-through.
+    # Reference MMD->Blender rigs (MonsoonFinal) avoid this by hiding replaced/coplanar base layers
+    # (GN_HideReplacedBase); here we drop only decal faces that duplicate an opaque layer 1:1.
+    _delete_coplanar_invisible_overlays(report)
     return report
 
 
@@ -383,3 +389,88 @@ def _delete_hidden_material_faces(hidden_names):
         bm.free()
     if total:
         print(f"ANIME_LOOK removed {total} faces of hidden materials {sorted(hidden_names)}", flush=True)
+
+
+def _delete_coplanar_invisible_overlays(report):
+    """Remove decal layers whose faces coincide 1:1 with an opaque layer and are ~fully transparent.
+
+    Such layers (e.g. 守岸人 `声痕`: mean alpha 0.003, 1948 faces sharing every vertex with `胸口`)
+    have almost no visible content of their own, but in Cycles the primary ray hits them first and
+    ray-offsets past the coincident opaque surface, exposing the dark interior behind the skin.
+    Require a near-1:1 vertex overlap in both directions so local decals (blush, heart, star) and
+    hair/eye highlight layers are never touched.
+    """
+    import bmesh
+    import numpy as np
+
+    candidates = {r["mat"] for r in report
+                  if r["kind"] == "overlay"
+                  and (r["mean_alpha"] is not None and r["mean_alpha"] < 0.05)
+                  and r["mat_alpha"] > 1e-4}
+    if not candidates:
+        return
+    solids = {r["mat"] for r in report if r["kind"] not in ("overlay", "eye_overlay", "shadow", "glass")}
+    if not solids:
+        return
+    q = 20000.0  # 0.05 mm vertex quantisation
+    vsets = {}
+    fcounts = {}
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or obj.name == "Prev_Floor":
+            continue
+        me = obj.data
+        if not me.vertices:
+            continue
+        co = np.empty(len(me.vertices) * 3, dtype=np.float32)
+        me.vertices.foreach_get("co", co)
+        co = co.reshape(-1, 3) * q
+        for p in me.polygons:
+            m = me.materials[p.material_index] if me.materials else None
+            if m is None:
+                continue
+            nm = m.name
+            fcounts[nm] = fcounts.get(nm, 0) + 1
+            s = vsets.setdefault(nm, set())
+            for vi in p.vertices:
+                s.add((int(round(co[vi, 0])), int(round(co[vi, 1])), int(round(co[vi, 2]))))
+    drop_names = set()
+    partners = {}
+    for ov in candidates:
+        a = vsets.get(ov)
+        if not a:
+            continue
+        for so in solids:
+            b = vsets.get(so)
+            if not b or fcounts.get(ov, 0) < 0.8 * fcounts.get(so, 0):
+                continue
+            inter = len(a & b)
+            if inter >= 0.95 * len(a) and inter >= 0.95 * len(b):
+                drop_names.add(ov)
+                partners[ov] = so
+                break
+    if not drop_names:
+        return
+    total = 0
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or obj.name == "Prev_Floor":
+            continue
+        me = obj.data
+        slots = [i for i, m in enumerate(me.materials) if m is not None and m.name in drop_names]
+        if not slots:
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bm.faces.ensure_lookup_table()
+        drop = [f for f in bm.faces if f.material_index in slots]
+        if drop:
+            bmesh.ops.delete(bm, geom=drop, context="FACES")
+            loose = [v for v in bm.verts if not v.link_faces]
+            if loose:
+                bmesh.ops.delete(bm, geom=loose, context="VERTS")
+            bm.to_mesh(me)
+            me.update()
+            total += len(drop)
+        bm.free()
+    if total:
+        detail = ", ".join(f"{k}=>{partners[k]}" for k in sorted(drop_names))
+        print(f"ANIME_LOOK removed {total} coplanar invisible overlay faces: {detail}", flush=True)
