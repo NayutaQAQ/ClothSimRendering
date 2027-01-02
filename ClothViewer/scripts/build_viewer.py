@@ -16,6 +16,7 @@ import marie_swim_pack  # noqa: E402
 import marie_bikini_pack  # noqa: E402
 import shorekeeper_pack  # noqa: E402
 import endfield_pack  # noqa: E402
+import momiji_pack  # noqa: E402
 
 WORK = ROOT / "ClothViewer" / "_work"
 OUT = ROOT / "ClothViewer" / "viewer.blend"
@@ -190,6 +191,9 @@ def main():
             traceback.print_exc()
             print("PELICA PACK FAILED:", e)
 
+    if momiji_pack.FBX_FILE.exists():
+        momiji_pack.build_momiji_into_scene(arm)
+
     # restore idle pose for the saved scene
     idle = bpy.data.actions.get("idle")
     arm.animation_data.action = idle
@@ -208,7 +212,7 @@ def main():
     exec(compile(ui_src, "viewer_ui.py", "exec"), ns)
     ns["register"]()
 
-    # 6) default selection state: Marie Rose swimsuit + recline pose, long01 hair + offshoulder_top
+    # 6) default selection: Momiji + recline pose; MakeHuman if the local FBX is absent
     for o in bpy.data.objects:
         if o.name.startswith("Hair_"):
             show = o.name == "Hair_long01"
@@ -224,8 +228,7 @@ def main():
                 o.hide_set(not show)
             except Exception:
                 pass
-    # default character/pose: Marie Rose swimsuit + lying-on-side (recline)
-    scene.cv.character = "MARIE_SWIM"
+    scene.cv.character = "MOMIJI" if bpy.data.objects.get(momiji_pack.ARM_NAME) else "MAKEHUMAN"
     scene.cv.preset = "BLACK_60D"
     scene.cv.denier = 60.0
     scene.cv.hair = "long01"

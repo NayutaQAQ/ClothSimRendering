@@ -117,7 +117,8 @@ py -3 scripts/kb.py budget records/run-20261231-01.md 30000 --reason "详实记�
 - `ClothViewer/scripts/anime_look.py` 与 `ClothViewer/scripts/barefoot_rebuild.py` 提供本地 MMD 模型的二次元材质重建与脱鞋裸足重构能力（裸足重构采用 open3d Screened Poisson 曲面重建，需 `pip install open3d`；仅本地静态渲染学习用，模型本体与 `_work` 渲染产物不入库）。详见 `ClothViewer/README.md` 与 `工作记录.md`。
 - 面板「人物」新增两个本地人物包：玛丽·萝丝比基尼（第三个 rigmodels 候选 PRLB）与守岸人泊松裸足版，均支持 5 个动作与全套 re-silk 丝袜方案（预设/袜长/湿润/张力）；守岸人包把静态泊松裸足迁移 MMD 蒙皮权重并接入可动骨架，代码见 `ClothViewer/scripts/marie_bikini_pack.py`、`shorekeeper_pack.py`、`resilk_helper.py`。
 - 守岸人丝袜贴合目标由 `barefoot_rebuild.make_stocking_target()` 生成：对高精度裸足做 2 mm 体素下采样 + Screened Poisson + Taubin 整平，得到边长均匀的贴合网格，避免 QEM 减面的长条三角面在黑丝/白丝下形成斜向坑洼；可见裸足保持约 42.9 万顶点不减面。丝袜脚尖连指包边另加 `CV_ToeClear`（仅脚尖顶点组，`OUTSIDE_SURFACE` 0.8 mm），消除泊松重建数值微差导致的趾尖浅穿模。
-- 查看器丝袜面板支持 30D/45D 预设与独立「丹尼尔」滑块（5～200D）：插件仅提供 9 个基础材质预设，项目在 `viewer_ui.py` 用 `PRESET_MAP` 把项目预设映射到「基础预设 + 丹尼尔」，并调用插件 `set_denier` 写入共享着色器节点，未修改第三方插件。默认打开状态为玛丽·萝丝·泳装 + 半躺（`recline`）姿势，可在面板随时切换。
+- 查看器丝袜面板支持 30D/45D 预设与独立「丹尼尔」滑块（5～200D）：插件仅提供 9 个基础材质预设，项目在 `viewer_ui.py` 用 `PRESET_MAP` 把项目预设映射到「基础预设 + 丹尼尔」，并调用插件 `set_denier` 写入共享着色器节点，未修改第三方插件。
+- 默认打开为红叶·比基尼（`momiji_alt_rigmodels`）+ 半躺；缺少本地 FBX 时使用 MakeHuman。红叶沿用原装骨架，支持半躺、躺姿及其他三个动作；丝袜最高至大腿，袜尖整体沿脚趾轮廓包裹。玛丽·萝丝原装与泳装从人物列表隐藏，源文件与代码保留；玛丽·萝丝·比基尼仍可选。
 - 新增《明日方舟：终末地》两个本地人物包（MMD PMX，适配器 `ClothViewer/scripts/endfield_pack.py`，仅本地学习）：
   - **小刻·泳装（KAY）**：`小刻-ChampagneTide.pmx`，删除 `衣装·绑带凉鞋A/B/C` 保留 4K 赤足；`Kay_Legs` 复制 `素体·腿足` 面片并保留原始 MMD 顶点权重作为丝袜目标；`Kay_Legs_Stockings` 由 re-silk 生成并自动补合脚底开口（约 81 cm²）。
   - **佩丽卡（PELICA）**：`佩丽卡.pmx`，删除入口腔 `口内` 保持闭口；`Pelica_Legs` 复制原 `丝袜` 腿面作丝袜目标、底层材质改为肤色以显示半透明丝袜透肤，`Pelica_Legs_Stockings` 由 re-silk 生成。

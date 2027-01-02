@@ -136,3 +136,6 @@ updated: 2026-11-06
 - 只读分析用户提供的同底模参考工程 `守岸人-MonsoonFinal`：EEVEE + `ShaderToRGB` 三阶卡通自发光，完全不接 alpha 透明；`ZZZ_上身衣纱`（4336 面）替换原 `胸前`（4336 面）并去掉 `Alpha_D` 贴图的 alpha 通道、提亮暗部；独立 `ZZZ_素体·蕾丝内衣` 提供不透明肤色；`HideReplacedBase` 显式隐藏替换/冲突面。
 - 顶点量化共面检测定位本地根因：`声痕`（mean alpha 0.003）1948 面与 `胸口` 皮肤 1948 面双向 100% 共面，Cycles 主光线先命中共面透明层并跳过皮肤看到暗处，导致胸口/颈肩/腰部灰褐半透明；`MI_Bangs+`、眼睛高光与局部贴花经核验须保留。
 - `ClothViewer/scripts/anime_look.py` 新增 `_delete_coplanar_invisible_overlays()`：自动识别并删除与实体层 1:1 共面的近全透明 overlay 面；`run_final_looks.py` 全量 7 模型 42 视角重渲染零报错，守岸人 6 视角肤色恢复白皙、装饰清晰、背面正常；对比图 `_work/ref_monsoon/sheet_shorekeeper_chest_fix.png`；详见 `records/run-20270102-03.md`。
+
+## [2027-01-02] 19:50 +08:00 | build | 红叶姿势与丝袜收尾并改为默认人物
+- 修复预览错位袜壳、半躺/躺姿道具相交及走路膝窝，红叶 270 帧逐帧检查通过；隐藏玛丽·萝丝原装和泳装。详见 records/run-20270102-04.md。

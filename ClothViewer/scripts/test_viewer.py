@@ -38,6 +38,13 @@ def mesh_points_world(obj):
     return arr @ mw[:3, :3].T + mw[:3, 3]
 
 
+def posed_surface_tree(obj, depsgraph):
+    evaluated = obj.evaluated_get(depsgraph)
+    mesh = evaluated.data
+    return BVHTree.FromPolygons([evaluated.matrix_world @ v.co for v in mesh.vertices],
+                                [tuple(p.vertices) for p in mesh.polygons])
+
+
 def check_ankle_surface(stock, arm, pose):
     """Catch folds and false strain from comparing different mesh topologies."""
     mesh = stock.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
@@ -74,13 +81,41 @@ def main():
     assert hasattr(scene, "cv"), "scene.cv missing"
     cv = scene.cv
 
-    # 0) saved default character/pose (set by build_viewer.py): Marie Rose swimsuit + recline
-    if bpy.data.objects.get("MSwim.rig"):
-        assert cv.character == "MARIE_SWIM", f"default character = {cv.character}"
-        assert cv.pose == "recline", f"default pose = {cv.pose}"
-        assert active_action_name(bpy.data.objects["MSwim.rig"]) == "MSwim_recline", \
-            f"default action = {active_action_name(bpy.data.objects['MSwim.rig'])}"
-        print("DEFAULTS OK: character=MARIE_SWIM pose=recline")
+    # Hidden legacy entries retain their collections and actions.
+    items = cv.bl_rna.properties["character"].enum_items
+    assert not ({"MARIE", "MARIE_SWIM"} & set(items.keys()))
+    for collection in ("CV_Marie", "CV_MSwim"):
+        if bpy.data.collections.get(collection):
+            assert bpy.data.collections[collection].hide_render, collection
+
+    arm = bpy.data.objects.get("Momiji.rig")
+    assert cv.character == ("MOMIJI" if arm else "MAKEHUMAN")
+    assert cv.pose == "recline"
+    if arm:
+        assert active_action_name(arm) == "Momiji_recline"
+        shell = bpy.data.objects["Momiji_Legs_Stockings"]
+        body = bpy.data.objects["Momiji_Body"]
+        target = bpy.data.objects["Momiji_Legs"]
+        assert not shell.hide_render and not body.hide_render and target.hide_render
+        assert [o.name for o in scene.objects if "Legs_Stockings" in o.name and not o.hide_render] == [shell.name]
+        assert shell.modifiers["RE_Pose_Refit"].target == target
+        assert shell.modifiers["RE_Pose_Refit"].invert_vertex_group
+        assert shell.vertex_groups.get("RE_Mitten_Cap")
+        for pose in ("idle", "wave", "walk", "recline", "lying"):
+            cv.pose = pose
+            assert active_action_name(arm) == f"Momiji_{pose}"
+            if pose in {"recline", "lying"}:
+                for frame in (1, 19, 37, 55):
+                    scene.frame_set(frame)
+                    depsgraph = bpy.context.evaluated_depsgraph_get()
+                    body_surface = posed_surface_tree(body, depsgraph)
+                    shell_surface = posed_surface_tree(shell, depsgraph)
+                    assert not body_surface.overlap(shell_surface), (pose, frame, "stocking intersects body")
+                    for prop in (o for o in scene.objects if o.get("cv_prop") == pose):
+                        prop_surface = posed_surface_tree(prop, depsgraph)
+                        assert not (prop_surface.overlap(body_surface) or prop_surface.overlap(shell_surface)), (
+                            pose, frame, prop.name)
+        print("MOMIJI defaults, visibility, actions and enclosed toes OK")
 
     # 1) MakeHuman stockings & pose basics
     cv.character = "MAKEHUMAN"
@@ -220,7 +255,7 @@ def main():
         print("TIFA cloth cache apply/toggle OK")
 
     # 3) Marie character + stockings + actions + garment
-    if bpy.data.objects.get("Marie.rig"):
+    if "MARIE" in items.keys() and bpy.data.objects.get("Marie.rig"):
         cv.character = "MARIE"
         assert cv.cloth_garment == "marie_skirt", f"MARIE default cloth_garment={cv.cloth_garment}"
         assert active_action_name(bpy.data.objects["Marie.rig"]) == f"Marie_{cv.pose}"
@@ -264,7 +299,7 @@ def main():
         print("MARIE character/stockings/actions/visibility OK")
 
     # 3b) Marie Rose swimsuit character (N52 bikini model + PRLB eyes/lashes/hair) + stockings + actions
-    if bpy.data.objects.get("MSwim.rig"):
+    if "MARIE_SWIM" in items.keys() and bpy.data.objects.get("MSwim.rig"):
         cv.character = "MARIE_SWIM"
         assert cv.cloth_garment == "none", f"MARIE_SWIM default cloth_garment={cv.cloth_garment}"
         assert active_action_name(bpy.data.objects["MSwim.rig"]) == f"MSwim_{cv.pose}"

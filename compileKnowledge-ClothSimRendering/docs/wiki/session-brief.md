@@ -36,16 +36,13 @@ updated: 2026-11-06
 
 ## 最近日志
 
-## [2027-01-01] 04:20 +08:00 | build | 查看器接入玛丽·萝丝比基尼与守岸人泊松裸足
-- 新增 `scripts/marie_bikini_pack.py`（候选清单第三个 PRLB_bikini_29k，20 骨、比基尼防穿模、5 动作、re-silk 丝袜）与 `scripts/shorekeeper_pack.py`（泊松裸足 + MMD 权重迁移 + 清 IK + 髋部定位与 MMD 真实父链的动作重定向 + 丝袜目标 0.14 QEM 减面），共抽 `scripts/resilk_helper.py` 与 `scripts/eye_patch.py`。
-- 注册 `MBIKINI`/`SHORE` 到 `build_viewer.py`、`viewer_ui.py`、`cloth_cache.py`、`test_viewer.py`；`build_viewer.py` 重建 viewer.blend 228s 零报错；`test_viewer.py` 全通过；13 张多动作/多丝袜方案渲染核对无穿模、裸足平滑五趾分离蓝甲完整；记录负结果与修复见 `records/run-20270101-03.md`。
+## [2027-01-02] 17:28 +08:00 | build | 守岸人胸口/颈肩/腰部灰褐半透明修复
+- 只读分析用户提供的同底模参考工程 `守岸人-MonsoonFinal`：EEVEE + `ShaderToRGB` 三阶卡通自发光，完全不接 alpha 透明；`ZZZ_上身衣纱`（4336 面）替换原 `胸前`（4336 面）并去掉 `Alpha_D` 贴图的 alpha 通道、提亮暗部；独立 `ZZZ_素体·蕾丝内衣` 提供不透明肤色；`HideReplacedBase` 显式隐藏替换/冲突面。
+- 顶点量化共面检测定位本地根因：`声痕`（mean alpha 0.003）1948 面与 `胸口` 皮肤 1948 面双向 100% 共面，Cycles 主光线先命中共面透明层并跳过皮肤看到暗处，导致胸口/颈肩/腰部灰褐半透明；`MI_Bangs+`、眼睛高光与局部贴花经核验须保留。
+- `ClothViewer/scripts/anime_look.py` 新增 `_delete_coplanar_invisible_overlays()`：自动识别并删除与实体层 1:1 共面的近全透明 overlay 面；`run_final_looks.py` 全量 7 模型 42 视角重渲染零报错，守岸人 6 视角肤色恢复白皙、装饰清晰、背面正常；对比图 `_work/ref_monsoon/sheet_shorekeeper_chest_fix.png`；详见 `records/run-20270102-03.md`。
 
-## [2027-01-01] 14:02 +08:00 | build | 守岸人丝袜下脚踝脚背坑洼修复
-- 量化定位：裸足角度起伏 p90 仅 1.15°，但 0.14 QEM 减面后的丝袜目标在脚踝/脚背出现 23–41 mm 长条三角面、角度起伏 p90 达 24.05°，被半透明黑丝高光放大为斜向坑洼。
-- `barefoot_rebuild.py` 新增 `make_stocking_target()`（2 mm 体素下采样 + Poisson depth=7 + Taubin 32，26,793 顶点均匀目标），`shorekeeper_pack.py` 改用它并从原 PMX 迁移蒙皮权重；可见裸足 42.9 万顶点不减面，re-silk 壳 26,983 顶点 / 40.8 s。
-- 重建 viewer.blend 零报错、`test_viewer.py` 全通过；黑丝/白丝/马油黑与 idle/walk/recline/lying 特写复核斜向褶皱消失，对比图 `ClothViewer/_work/shore_stocking_fix/sheet_before_after.png`；详实复盘见 `records/run-20270101-04.md`。
-- 2027-01-01 18:28：守岸人脚部新增 k=4 局部权重混合、脚踝开放环桥接，并关闭撕裂/抽丝材质输入；Blender 全量构建成功，近景残留暗线与受压褶皱如实记录在 `records/run-20270101-05.md`。
-- 2027-01-01 19:40：为守岸人丝袜投影目标增加一级 Catmull-Clark 细分。clay 对照显示半躺姿势环形投影台阶明显减少；躺姿残留横褶皱记录在 `records/run-20270101-06.md`。
+## [2027-01-02] 19:50 +08:00 | build | 红叶姿势与丝袜收尾并改为默认人物
+- 修复预览错位袜壳、半躺/躺姿道具相交及走路膝窝，红叶 270 帧逐帧检查通过；隐藏玛丽·萝丝原装和泳装。详见 records/run-20270102-04.md。
 <!-- kb:auto:end -->
 
 ## 查询深度

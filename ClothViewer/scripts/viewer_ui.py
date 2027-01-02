@@ -59,6 +59,10 @@ CAMS = {
     "lying_soles": ((0.15, -1.55, 0.82), (0.0, -0.70, 0.68), 80.0),
     "lying_top": ((0.0, 0.05, 2.3), (0.0, 0.05, 0.20), 55.0),
 }
+MOMIJI_CAMS = {
+    "recline_front": ((2.20, -0.75, 1.07), (0.0, 0.10, 0.55), 42.0),
+    "lying_side": ((2.15, -0.47, 1.00), (0.0, 0.15, 0.57), 38.0),
+}
 POSE_CAM = {"recline": "recline_front", "lying": "lying_front"}
 TIFA_CAMS = {
     "full": ((0.0, -3.30, 0.92), (0.0, 0.0, 0.79), 70.0),
@@ -71,13 +75,14 @@ TIFA_CAMS = {
 CHAR_ITEMS = [
     ("MAKEHUMAN", "默认模特（MakeHuman）", ""),
     ("TIFA", "蒂法（本地人物包）", ""),
-    ("MARIE", "玛丽·萝丝（本地人物包）", ""),
-    ("MARIE_SWIM", "玛丽·萝丝·泳装（本地人物包）", ""),
     ("MBIKINI", "玛丽·萝丝·比基尼（本地人物包）", ""),
     ("SHORE", "守岸人·裸足（本地人物包）", ""),
     ("KAY", "小刻·泳装（本地人物包）", ""),
     ("PELICA", "佩丽卡（本地人物包）", ""),
+    ("MOMIJI", "红叶·比基尼", ""),
 ]
+# Blender stores enum values as integers; keep IDs stable across saved scenes.
+CHAR_ITEMS = [(*item, number) for item, number in zip(CHAR_ITEMS, (0, 1, 4, 5, 6, 7, 8))]
 TIFA_HIDDEN = {"Tifa_Legs", "Tifa.rig", "Tifa_Eyes", "Tifa_Tears", "Tifa_Tongue"}
 MARIE_HIDDEN = {"Marie_Legs", "Marie.rig"}
 MSWIM_HIDDEN = {"MSwim_Legs", "MSwim.rig"}
@@ -93,7 +98,7 @@ SHORE_CAMS = {
     "back": ((-0.5, 4.00, 1.10), (0.0, 0.0, 0.90), 70.0),
     "top": ((0.0, -0.65, 4.10), (0.0, 0.0, 0.85), 60.0),
 }
-LOCAL_CHAR_PREFIXES = ("TIFA", "MARIE", "MARIE_SWIM", "MBIKINI", "SHORE", "KAY", "PELICA")
+LOCAL_CHAR_PREFIXES = ("TIFA", "MARIE", "MARIE_SWIM", "MBIKINI", "SHORE", "KAY", "PELICA", "MOMIJI")
 PRESET_ITEMS = [
     ("BLACK_60D", "黑丝 60D", ""),
     ("WHITE_15D", "白丝 15D", ""),
@@ -152,7 +157,7 @@ TOP_ITEMS = [
 
 
 def _char(scene):
-    return getattr(scene.cv, "character", "MARIE_SWIM")
+    return getattr(scene.cv, "character", "MOMIJI")
 
 
 def _is_tifa(scene):
@@ -162,11 +167,11 @@ def _is_tifa(scene):
 def _stock(scene=None):
     scene = scene or bpy.context.scene
     ch = _char(scene)
-    if ch in ("TIFA", "MARIE", "MARIE_SWIM", "MBIKINI", "SHORE", "KAY", "PELICA"):
+    if ch in LOCAL_CHAR_PREFIXES:
         nm = {"TIFA": "Tifa_Legs_Stockings", "MARIE": "Marie_Legs_Stockings",
               "MARIE_SWIM": "MSwim_Legs_Stockings", "MBIKINI": "MBikini_Legs_Stockings",
               "SHORE": "Shore_Legs_Stockings", "KAY": "Kay_Legs_Stockings",
-              "PELICA": "Pelica_Legs_Stockings"}[ch]
+              "PELICA": "Pelica_Legs_Stockings", "MOMIJI": "Momiji_Legs_Stockings"}[ch]
         o = bpy.data.objects.get(nm)
         if o:
             return o
@@ -180,14 +185,14 @@ def _active_arm(scene=None):
     scene = scene or bpy.context.scene
     nm = {"TIFA": "Tifa.rig", "MARIE": "Marie.rig", "MARIE_SWIM": "MSwim.rig",
           "MBIKINI": "MBikini.rig", "SHORE": "Shore.rig",
-          "KAY": "Kay.rig", "PELICA": "Pelica.rig"}.get(_char(scene), "Human.rig")
+          "KAY": "Kay.rig", "PELICA": "Pelica.rig", "MOMIJI": "Momiji.rig"}.get(_char(scene), "Human.rig")
     return bpy.data.objects.get(nm)
 
 
 def _pose_action_name(scene, pose):
     prefix = {"TIFA": "Tifa_", "MARIE": "Marie_", "MARIE_SWIM": "MSwim_",
               "MBIKINI": "MBikini_", "SHORE": "Shore_",
-              "KAY": "Kay_", "PELICA": "Pelica_"}.get(_char(scene), "")
+              "KAY": "Kay_", "PELICA": "Pelica_", "MOMIJI": "Momiji_"}.get(_char(scene), "")
     return prefix + pose
 
 
@@ -210,7 +215,7 @@ def _apply_character_visibility(scene):
     is_pelica = ch == "PELICA"
     for cname, active in (("CV_Tifa", is_tifa), ("CV_Marie", is_marie), ("CV_MSwim", is_mswim),
                           ("CV_MBikini", is_mbik), ("CV_Shore", is_shore),
-                          ("CV_Kay", is_kay), ("CV_Pelica", is_pelica)):
+                          ("CV_Kay", is_kay), ("CV_Pelica", is_pelica), ("CV_Momiji", ch == "MOMIJI")):
         col = bpy.data.collections.get(cname)
         if col:
             col.hide_render = not active
@@ -228,6 +233,8 @@ def _apply_character_visibility(scene):
             _hide_obj(o, (not is_shore) or (o.name in SHORE_HIDDEN))
         elif o.name.startswith("Kay"):
             _hide_obj(o, (not is_kay) or (o.name in KAY_HIDDEN))
+        elif o.name.startswith("Momiji"):
+            _hide_obj(o, ch != "MOMIJI" or o.name in {"Momiji.rig", "Momiji_Legs"})
         elif o.name.startswith("Pelica"):
             _hide_obj(o, (not is_pelica) or (o.name in PELICA_HIDDEN))
         elif o.name in ("Human", "Human.rig", "Human_Legs", "Human_Legs_Stockings"):
@@ -419,7 +426,7 @@ def on_pose(self, _ctx):
                 o.hide_set(not show)
             except Exception:
                 pass
-    cam_key = POSE_CAM.get(pose, "full")
+    cam_key = "lying_side" if _char(scene) == "MOMIJI" and pose == "lying" else POSE_CAM.get(pose, "full")
     if cam_key in CAMS:
         scene.cv.cam = cam_key
         try:
@@ -467,7 +474,7 @@ def on_top(self, _ctx):
 
 def _cloth_garment_items(self, context):
     scene = context.scene if context is not None and getattr(context, "scene", None) is not None else bpy.context.scene
-    char = getattr(self, "character", "MARIE_SWIM")
+    char = getattr(self, "character", "MOMIJI")
     return cloth_cache.garment_choices(scene, char)
 
 
@@ -525,7 +532,9 @@ def on_cam(self, _ctx):
     if key not in CAMS:
         return
     ch = _char(scene)
-    if ch == "SHORE" and key in SHORE_CAMS:
+    if ch == "MOMIJI" and key in MOMIJI_CAMS:
+        cams = MOMIJI_CAMS
+    elif ch == "SHORE" and key in SHORE_CAMS:
         cams = SHORE_CAMS
     elif ch in ("TIFA", "MARIE", "MARIE_SWIM", "MBIKINI") and key in TIFA_CAMS:
         cams = TIFA_CAMS
@@ -546,7 +555,7 @@ def on_cam(self, _ctx):
 
 
 class CV_PG(bpy.types.PropertyGroup):
-    character: bpy.props.EnumProperty(name="人物", items=CHAR_ITEMS, default="MARIE_SWIM", update=on_character)
+    character: bpy.props.EnumProperty(name="人物", items=CHAR_ITEMS, default="MOMIJI", update=on_character)
     preset: bpy.props.EnumProperty(name="丝袜预设", items=PRESET_ITEMS, default="BLACK_60D", update=on_preset)
     denier: bpy.props.FloatProperty(name="丹尼尔 (D)", default=60.0, min=5.0, max=200.0,
                                     soft_min=5.0, soft_max=120.0, step=1.0, precision=0,
@@ -735,6 +744,8 @@ class CV_PT_panel(bpy.types.Panel):
             box.label(text="守岸人：泊松重建裸足+蓝紫趾甲")
         elif cv.character == "KAY":
             box.label(text="小刻·泳装：草帽+薄纱披肩+香槟泳装+赤足")
+        elif cv.character == "MOMIJI":
+            box.label(text="红叶·比基尼：原装骨架，袜口最高至大腿")
         elif cv.character == "PELICA":
             box.label(text="佩丽卡：白色大衣+连衣裙+原装鞋")
         else:

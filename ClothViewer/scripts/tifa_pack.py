@@ -771,13 +771,16 @@ def _apply_pose_from_source(src_arm, dst_arm):
 
 def retarget_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "recline", "lying"),
                      prefix="Tifa_", preserve_leg_twist=False, bone_map=None, order=None,
-                     extra_parents=None):
+                     extra_parents=None, pose_adjust=None, rotation_deltas=False,
+                     align_leg_actions=None):
     """Retarget MakeHuman actions onto any humanoid rig.
 
     bone_map / order default to the canonical Tifa skeleton; other packs (e.g. Momiji's FBX
     rig) pass their own mapping. extra_parents maps additional destination bones to a source
     bone used only for their pose transform (no keyframes), so the parent chain stays intact
     when a rig inserts helper bones such as pelvis / clavicle.
+    rotation_deltas retains the rest orientation for unmapped alignment axes. pose_adjust
+    can edit the destination transform before it propagates down the chain.
     """
     scene = bpy.context.scene
     bmap = bone_map if bone_map is not None else BONE_MAP
@@ -891,7 +894,11 @@ def retarget_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "re
                 else:
                     # s[name]["dir"] is world direction of source bone -> armature local direction
                     d_s_arm = (mw_dst_inv.to_3x3() @ s[name]["dir"]).normalized()
-                    if name in leg_basis:
+                    align_leg = name in leg_basis and (align_leg_actions is None or aname in align_leg_actions)
+                    if rotation_deltas and not align_leg:
+                        delta = mw_dst_inv @ s[name]["D"] @ mw_dst
+                        q_des = delta.to_quaternion() @ rest_q[tname]
+                    elif align_leg:
                         delta = mw_dst_inv @ s[name]["D"] @ mw_dst
                         q_des = delta.to_quaternion() @ leg_basis[name]
                     else:
@@ -903,6 +910,8 @@ def retarget_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "re
                     else:
                         head_arm = B.to_translation()
                     A_pose = Matrix.Translation(head_arm) @ q_des.to_matrix().to_4x4()
+                if pose_adjust:
+                    A_pose = pose_adjust(aname, name, A_pose)
                 pose_arm_mats[tname] = A_pose
                 pn = parent_name.get(tname)
                 if pn is not None and pn in pose_arm_mats:

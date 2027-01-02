@@ -39,11 +39,13 @@ MAKEHUMAN_TOPS = [
 
 CHAR_LABELS = {"MAKEHUMAN": "默认模特", "TIFA": "蒂法", "MARIE": "玛丽·萝丝",
                "MARIE_SWIM": "玛丽·萝丝·泳装", "MBIKINI": "玛丽·萝丝·比基尼", "SHORE": "守岸人",
-               "KAY": "小刻·泳装", "PELICA": "佩丽卡"}
+               "KAY": "小刻·泳装", "PELICA": "佩丽卡", "MOMIJI": "红叶·比基尼"}
 
 
 def garment_choices(scene, character=None):
     char = character or getattr(scene.cv, "character", "MAKEHUMAN")
+    if char == "MOMIJI":
+        return [("none", "比基尼与丝袜随骨架变形", "无布料烘焙")]
     if char == "MARIE_SWIM":
         return [("none", "泳装为紧身贴合（无垂坠布料）", "紧身泳装走蒙皮+贴合防穿模，腿部丝袜为 re-silk 单壳实时形变")]
     if char == "MBIKINI":
@@ -104,6 +106,8 @@ def action_name_for(character, pose_key):
         return f"Kay_{pose_key}"
     if character == "PELICA":
         return f"Pelica_{pose_key}"
+    if character == "MOMIJI":
+        return f"Momiji_{pose_key}"
     return pose_key
 
 
@@ -131,6 +135,8 @@ def body_collider(character):
         return bpy.data.objects.get("Kay_Body")
     if character == "PELICA":
         return bpy.data.objects.get("Pelica_Body")
+    if character == "MOMIJI":
+        return bpy.data.objects.get("Momiji_Body")
     return bpy.data.objects.get("Human")
 
 
@@ -382,7 +388,7 @@ def prepare_scene_for_bake(scene, character, garment_key, pose_key, pose_sync=No
     else:
         arm_name = {"TIFA": "Tifa.rig", "MARIE": "Marie.rig", "MARIE_SWIM": "MSwim.rig",
                     "MBIKINI": "MBikini.rig", "SHORE": "Shore.rig",
-                    "KAY": "Kay.rig", "PELICA": "Pelica.rig"}.get(character, "Human.rig")
+                    "KAY": "Kay.rig", "PELICA": "Pelica.rig", "MOMIJI": "Momiji.rig"}.get(character, "Human.rig")
         arm = bpy.data.objects.get(arm_name)
         act = bpy.data.actions.get(action_name_for(character, pose_key))
         if arm is not None and act is not None:

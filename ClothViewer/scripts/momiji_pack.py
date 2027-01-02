@@ -2,7 +2,8 @@
 
 数据来源（仅本地学习，不入库、不对外分发）：
   `characters_disputed/anime_packs/momiji_alt_rigmodels/`（rigmodels.com 免费素材）
-  FBX 自带 230 骨人形骨架（228 顶点组蒙皮）与 12 个材质、完整贴图，身高约 1.64 m。
+    FBX 自带 230 骨人形骨架（228 顶点组蒙皮）与 12 个材质、完整贴图，身高约 1.64 m。
+    袜口止于大腿，原封闭袜尖沿脚趾外轮廓包裹，避免姿态贴合把袜面拉入趾缝。
 
 对象命名以 `Momiji` 开头：
   `Momiji.rig / Momiji_Body / Momiji_Legs / Momiji_Legs_Stockings`；动作前缀 `Momiji_`。
@@ -12,6 +13,8 @@
 from __future__ import annotations
 
 import sys
+from math import radians
+from mathutils import Matrix, Vector
 from pathlib import Path
 
 import bpy
@@ -31,28 +34,24 @@ LEGS_NAME = "Momiji_Legs"
 STOCK_NAME = "Momiji_Legs_Stockings"
 ACTION_PREFIX = "Momiji_"
 
-# MakeHuman 源骨 -> 红叶 FBX 骨；顺序与 tifa_pack.ORDER 一致，缺失项（head）自动跳过。
+# MakeHuman 源骨 -> 红叶 FBX 骨。手腕和脚趾沿用原骨架的局部角度，
+# 避免把不同方向的短末端骨强行对齐，扭曲手掌和袜尖。
 BONE_MAP = {
     "Root": "root hips",
     "spine_01": "spine lower",
     "spine_02": "spine upper",
-    "spine_03": "head neck lower",
-    "neck_01": "head neck upper",
-    # 红叶骨架没有独立头骨：头随 head neck upper 运动
+    "neck_01": "head neck lower",
+    "head": "head neck upper",
     "upperarm_l": "arm left shoulder 2",
     "lowerarm_l": "arm left elbow",
-    "hand_l": "arm left wrist",
     "upperarm_r": "arm right shoulder 2",
     "lowerarm_r": "arm right elbow",
-    "hand_r": "arm right wrist",
     "thigh_l": "leg left thigh",
     "calf_l": "leg left knee",
     "foot_l": "leg left ankle",
-    "ball_l": "leg left toes",
     "thigh_r": "leg right thigh",
     "calf_r": "leg right knee",
     "foot_r": "leg right ankle",
-    "ball_r": "leg right toes",
 }
 # 辅助父骨（只参与父链位置累积，不单独插关键帧）
 EXTRA_PARENTS = {
@@ -117,9 +116,11 @@ def make_momiji_legs(body, col):
     import bmesh
     bm = bmesh.new()
     bm.from_mesh(legs.data)
-    drop = [v for v in bm.verts if v.co.z > 0.96 or abs(v.co.x) > 0.36]
-    bmesh.ops.delete(bm, geom=drop, context="VERTS")
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if len(f.verts) < 3], context="FACES")
+    skin = next(i for i, mat in enumerate(body.data.materials) if "_body_" in mat.name)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index != skin], context="FACES")
+    # Stop at a continuous thigh ring, below the bikini and groin fold.
+    bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces],
+                           plane_co=(0, 0, .755), plane_no=(0, 0, 1), clear_outer=True)
     bm.to_mesh(legs.data)
     bm.free()
     legs.data.update()
@@ -128,14 +129,52 @@ def make_momiji_legs(body, col):
     return legs
 
 
+def _pose_adjust(pose, name, matrix):
+    # Match the existing props to this FBX's longer torso and deeper pelvis.
+    if name == "Root":
+        matrix.translation += Vector({"lying": (0, -.147, .080), "recline": (0, -.066, .016),
+                                      "idle": (0, 0, .028), "wave": (0, 0, .028)}.get(pose, (0, 0, 0)))
+    if pose == "lying":
+        angle = {"neck_01": 55, "head": 12, "spine_02": 4}.get(name, 0)
+    elif pose == "recline":
+        angle = {"neck_01": 12, "head": 12, "thigh_l": -4, "calf_l": -4,
+                 "foot_l": -4, "calf_r": -6, "foot_r": -6}.get(name, 0)
+    else:
+        angle = 0
+    if name.startswith(("upperarm_", "lowerarm_")):
+        angle = {"recline": -38, "lying": 5}.get(pose, 0)
+    spread = 0
+    axis = "Z"
+    if pose == "recline" and name in {"thigh_r", "calf_r", "foot_r"}:
+        spread = -12
+    if pose == "walk" and name.startswith(("thigh_", "calf_", "foot_")):
+        # The source walk is too narrow for these proportions and crosses the thighs.
+        spread = -18 if name.endswith("_l") else 18
+        axis = "Y"
+    if angle or spread:
+        rotation = Matrix.Rotation(radians(spread), 4, axis) @ Matrix.Rotation(radians(angle), 4, "X")
+        pivot = matrix.translation
+        matrix = rotation @ matrix
+        matrix.translation = pivot
+    return matrix
+
+
 def build_momiji_into_scene(src_arm, hide_initial=True):
     col = tifa_pack._collection(COL_NAME)
     body, arm = _import_fbx(col)
     legs = make_momiji_legs(body, col)
     stock = resilk_helper.make_stockings(legs, col, arm, STOCK_NAME)
+    # Keep volume at the bent knee, using the same skinning on all three layers.
+    for obj in (body, legs, stock):
+        for mod in obj.modifiers:
+            if mod.type == "ARMATURE":
+                mod.use_deform_preserve_volume = True
     actions = tifa_pack.retarget_actions(
         src_arm, arm, prefix=ACTION_PREFIX, bone_map=BONE_MAP,
-        order=tifa_pack.ORDER, extra_parents=EXTRA_PARENTS)
+        preserve_leg_twist=True, extra_parents=EXTRA_PARENTS, pose_adjust=_pose_adjust,
+        rotation_deltas=True, align_leg_actions={"idle", "wave", "recline", "lying"})
+    arm.animation_data.action = bpy.data.actions[ACTION_PREFIX + "idle"]
+    bpy.context.scene.frame_set(1)
     objs = [o for o in col.objects if o.type in ("MESH", "ARMATURE")]
     if hide_initial:
         for o in objs:

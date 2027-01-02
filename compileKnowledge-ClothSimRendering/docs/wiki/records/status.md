@@ -12,6 +12,8 @@ updated: 2026-12-31
 
 ## 最近运行
 
+- 2027-01-02 已增量更新本地 ClothViewer，默认红叶比基尼半躺，隐藏玛丽·萝丝原装与泳装菜单项。红叶动作和黑丝几何验收见 [run-20270102-04](run-20270102-04.md)。
+
 - UE 5.8.4 下已建立 `ClothLab` 实时棚景（历史基线），最终结果及复现入口见 [首轮正式实测](run-20261228-03.md)；初版辅助面与底图问题见 [run-01](run-20261228-01.md) 和 [run-02](run-20261228-02.md)。
 - 2026-12-29 项目目标转为「Blender 5.3 + Python 基座、丝袜材质专项」；9 个参考项目克隆在 `D:\code\ClothSimRendering\refs\`，索引见 `refs/README.md`。
 - 2026-12-29 已在 Blender 5.3.1 安装 re-silk-addon（扩展 `cyrene_silk_oneclick`），`BlenderLab/` 跑通 human.glb 套丝袜并出六组对照图，见 [re-silk-addon 首轮实测](run-20261229-01.md)。
