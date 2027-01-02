@@ -8,6 +8,7 @@ import time
 
 import bpy
 from mathutils import Quaternion, Vector
+from mathutils.kdtree import KDTree
 from mathutils.bvhtree import BVHTree
 import numpy as np
 
@@ -43,6 +44,7 @@ def measure(a):
     coords = np.empty(len(m.vertices) * 3, np.float32)
     t0 = time.perf_counter()
     steps = []
+    pair_gaps = {}
     for i in range(300):
         x = math.sin(i * math.pi / 30) if i < 120 else 0
         if stress and i < 120:
@@ -63,6 +65,25 @@ def measure(a):
         vertices = coords.reshape(-1, 3) - np.array(a.shift)
         if i == 0:
             surface = BVHTree.FromPolygons(vertices[leg_ids], leg_faces)
+        cloth_points = {
+            name: sheet.x.copy()
+            for name, (_, _, sheet, _) in a.sheets.items()
+        }
+        trees = {}
+        for name, points in cloth_points.items():
+            tree = KDTree(len(points))
+            for index, point in enumerate(points):
+                tree.insert(Vector(point), index)
+            tree.balance()
+            trees[name] = tree
+        for left_index, left in enumerate(cloth_points):
+            for right in list(cloth_points)[left_index + 1 :]:
+                closest = min(
+                    trees[right].find(Vector(point))[2]
+                    for point in cloth_points[left]
+                )
+                key = (left, right)
+                pair_gaps[key] = min(pair_gaps.get(key, float("inf")), closest)
         turn = Quaternion((0, 0, 1), -a.angle)
         head = a.base["頭"] + a.shift
         steps.append(
@@ -73,6 +94,10 @@ def measure(a):
                     name: {
                         "p95": float(np.percentile(sheet.strains(), 95)),
                         "max": float(sheet.strains().max()),
+                        "group_max": [
+                            float(np.max(np.linalg.norm(sheet.x[left] - sheet.x[right], axis=1) / rest))
+                            for left, right, rest, _ in sheet.groups
+                        ],
                         "depth": sheet.depth,
                         "contacts": sheet.contacts,
                         "leg_pairs": len(
@@ -92,6 +117,8 @@ def measure(a):
             "HAIR", name, len(sim.edges), "span_mm", round(span * 1000, 3), "drift_mm", round(drift * 1000, 3)
         )
         assert np.isfinite(tip).all() and span > 0.003 and drift < 0.002
+    for (left, right), gap in sorted(pair_gaps.items(), key=lambda item: item[1])[:8]:
+        print("CLOTH_PAIR_GAP_MM", left, right, round(gap * 1000, 2))
     for name, (ids, _, sheet, _) in a.sheets.items():
         stats = [s["cloth"][name] for s in steps]
         print(
@@ -100,17 +127,28 @@ def measure(a):
             len(sheet.x),
             len(ids),
             len(cloth_faces[name]),
-            {k: round(max(s[k] for s in stats), 5) for k in stats[0]},
+            {k: round(max(s[k] for s in stats), 5) for k in stats[0] if isinstance(stats[0][k], (int, float))},
             "intersecting_steps",
             sum(s["leg_pairs"] > 0 for s in stats),
             flush=True,
         )
+        for group_index in range(len(sheet.groups)):
+            print(
+                "CLOTH_GROUP_MAX",
+                name,
+                group_index,
+                round(max(s["group_max"][group_index] for s in stats), 5),
+            )
     filename = "motion_expanded_stress.json" if stress else "motion_expanded.json"
     (root / "_work/interaction" / filename).write_text(json.dumps(steps), encoding="utf-8")
     assert max(s["wrist_error"] for s in steps) < 0.01
     for name in cloth_faces:
         stats = [s["cloth"][name] for s in steps]
-        assert all(np.isfinite(list(s.values())).all() for s in stats)
+        assert all(
+            np.isfinite([value for value in s.values() if isinstance(value, (int, float))]).all()
+            and np.isfinite(s["group_max"]).all()
+            for s in stats
+        )
         assert max(s["leg_pairs"] for s in stats) == 0, f"{name} intersects leg triangles"
         assert max(s["p95"] for s in stats) <= 1.1, f"{name} exceeds structural strain target"
 

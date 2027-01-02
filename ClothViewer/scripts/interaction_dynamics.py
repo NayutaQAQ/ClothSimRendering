@@ -151,7 +151,7 @@ class Ribbon:
         band = slice(self.cols, 2 * self.cols)
         self.x[band] += 0.4 * (self.rest[band] + shift - self.x[band])
         caps = np.array([[*(a + shift), *(b + shift), r] for a, b, r in self.capsules])
-        iterations = 60 if np.abs(self.v).max() > 0.8 else 36
+        iterations = 72 if np.abs(self.v).max() > 0.8 else 48
         self.contacts += _lib.project(
             self.x, len(self.x), self.w, self.edges, len(self.edges), caps, len(caps), iterations
         )
