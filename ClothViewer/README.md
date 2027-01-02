@@ -136,3 +136,22 @@ $bl = 'D:\Program Files\Blender Foundation\Blender 5.3\blender.exe'
 - `MBIKINI`「玛丽·萝丝·比基尼」：`scripts/marie_bikini_pack.py`，来源为候选清单 `_work/inspect_marie_candidates.py` 的第三个模型 `PRLB_bikini_29k`（`src_PRLBFSXW0J8U9IR4XWQ1AJQII`，自带白色比基尼、长直双马尾、虹膜与带 alpha 睫毛）。复用 `marie_pack` 的 20 骨标准骨架与 `raw_to_blender` 坐标变换，补封颈/脚底/指尖开口，比基尼做 3.5 mm 外扩 + `OUTSIDE_SURFACE` 2.5 mm 防穿模；`MBikini_Legs_Stockings` 由通用 `scripts/resilk_helper.py` 生成，丝袜壳离腿面 1.5 mm。
 - `SHORE`「守岸人·裸足」：`scripts/shorekeeper_pack.py` + `characters_disputed/anime_packs/shorekeeper/`（含 `SOURCE.md`、`manifest.json`、`hide_sandals_clean.json`）。导入 PMX → `anime_look` 材质重建 → `eye_patch` 眼层与凉鞋岛处理 → `barefoot_rebuild` 泊松裸足重建（保留 42.9 万顶点高精度裸足与蓝紫趾甲）→ 从原 MMD 顶点组按最近点迁移蒙皮权重到主体、裸足、趾甲与眼层 → 清除 IK 约束后以「旋转增量 + 髋部中心定位 + MMD 实际父链累计」把 MakeHuman 5 动作重定向到 20 根核心 MMD 骨（腿部映射实际带权重的 `足D/ひざD/足首D/足先EX` 链，躯干根映射到 `センター`）→ 用 `barefoot_rebuild.make_stocking_target()` 对裸足做 2 mm 均匀重采样（体素下采样 + Poisson depth=7 + Taubin 32 轮）后与小腿合并，经原 MMD 权重迁移再生成 `Shore_Legs_Stockings`（26,983 顶点；可见裸足保持约 42.9 万顶点不减面，整包构建约 85 s）。均匀目标避免 QEM 减面在脚踝/脚背形成 23–41 mm 长条三角面，黑丝/白丝下不再出现斜向坑洼。
 - 两个人物包默认 `cloth_garment = none`（紧身服装走蒙皮 + 贴合防穿模，无布料烘焙缓存），机位按守岸人身高 1.674 m 单独校准（`SHORE_CAMS`）。依赖 `open3d`（泊松裸足）和 re-silk-addon（丝袜）；泛型丝袜壳生成已抽出到 `scripts/resilk_helper.py`。
+
+## 守岸人实时交互实验（独立入口）
+
+双击 **`启动守岸人交互实验.bat`**，打开 `viewer_lab.blend`，默认守岸人站姿、EEVEE 实时渲染、自动进入交互。等蓝色圆点出现后再操作。正式入口仍打开原来的 `viewer.blend`。参见[执行方案和实测](Blender实时交互验证方案.md)。
+
+- 左键拖「手腕」控制角色左臂，松手保持；横向拖「转头」，观察角色左侧发穗；点「侧后看飘带」后左右拖「平移」，观察腰后左飘带。另一侧保留原始绑定作对照。
+- 中键旋转、滚轮缩放。按 Esc 取消当前拖动，空闲时按 Esc 退出；「复位」回到进入时的姿势。修改动作、角色、丝袜设置或保存前会退出交互，以免临时状态写入工程。回到守岸人站姿后可再次开启。
+- 适用范围：站姿小范围拖动。只有手臂做关节求解，移动身体时双脚跟随整体平移；一束侧发和一条带尾有实时动力学，不含全身接触、全裙自碰撞或躺姿。无需预烘焙。预览使用当前站姿的脚部和丝袜网格副本，透明混合与 Cycles 成图会有差别。出图使用场景相机。
+
+本机已有实验副本和编译结果。其他 Windows x64 机器需要包含 `Shore.rig` 的本地 `viewer.blend`、便携 Blender 及 Visual Studio C++ 工具。首次启动缺少动态库或实验副本时，批处理会尝试构建。更新代码后关闭实验窗口，在 `ClothViewer/` 下执行以下命令重建（会覆盖实验副本，先另存自己的修改）：
+
+```powershell
+.\scripts\build_ribbon.bat
+.\BlenderPortable\blender.exe -b viewer.blend --python-exit-code 1 --python scripts/build_lab.py
+.\BlenderPortable\blender.exe -b viewer_lab.blend --python-exit-code 1 --python validation/interaction_motion.py
+.\BlenderPortable\blender.exe --enable-event-simulate -t 8 --window-geometry 160 80 1760 1080 viewer_lab.blend --python validation/interaction_gui.py
+```
+
+前台验证自动退出，日志看 `PASS`；几何测试通过时显示 `RESTORE PASS`。同样窗口参数去掉 `--enable-event-simulate`，替换为 `--python validation/interaction_viewport.py -- A B C` 可测试三种模式，`--python validation/interaction_settle.py` 可采集停手后的对比图。结果仅保存在本机 `_work/interaction/`。

@@ -31,6 +31,10 @@ if _SCRIPT_DIR and _SCRIPT_DIR not in sys.path:
 
 import cloth_cache  # noqa: E402
 
+lab = None
+if Path(bpy.data.filepath).name == "viewer_lab.blend" and not bpy.app.background:
+    import interaction_lab as lab
+
 _UI_GUARD = [False]
 
 
@@ -337,6 +341,8 @@ def _apply_wet():
 
 
 def on_preset(self, _ctx):
+    if lab:
+        lab.stop()
     scene = self.id_data
     stock = _stock(scene)
     if not stock:
@@ -357,6 +363,8 @@ def on_preset(self, _ctx):
 
 
 def on_denier(self, _ctx):
+    if lab:
+        lab.stop()
     if _UI_GUARD[0]:
         return
     scene = self.id_data
@@ -370,6 +378,8 @@ def on_denier(self, _ctx):
 
 
 def on_length(self, _ctx):
+    if lab:
+        lab.stop()
     scene = self.id_data
     stock = _stock(scene)
     if not stock:
@@ -383,6 +393,8 @@ def on_length(self, _ctx):
 
 
 def on_wet(self, _ctx):
+    if lab:
+        lab.stop()
     scene = self.id_data
     try:
         _apply_wet()
@@ -391,6 +403,8 @@ def on_wet(self, _ctx):
 
 
 def on_hoop(self, _ctx):
+    if lab:
+        lab.stop()
     scene = self.id_data
     stock = _stock(scene)
     if not stock:
@@ -403,6 +417,8 @@ def on_hoop(self, _ctx):
 
 
 def on_pose(self, _ctx):
+    if lab:
+        lab.stop()
     scene = self.id_data
     arm = _active_arm(scene)
     pose = scene.cv.pose
@@ -505,6 +521,8 @@ def on_cloth_cache_toggle(self, _ctx):
 
 
 def on_character(self, _ctx):
+    if lab:
+        lab.stop()
     scene = self.id_data
     cv = scene.cv
     with _callback_guard():
@@ -674,12 +692,18 @@ class CV_OT_render(bpy.types.Operator):
         path = os.path.join(out_dir, f"cv_{scene.cv.preset}_{scene.cv.pose}_{stamp}.png")
         old_engine = scene.render.engine
         old_samples = scene.cycles.samples
-        scene.render.engine = "CYCLES"
-        scene.cycles.samples = 64
-        scene.render.filepath = path
-        bpy.ops.render.render(write_still=True)
-        scene.cycles.samples = old_samples
-        scene.render.engine = old_engine
+        old_path = scene.render.filepath
+        try:
+            scene.render.engine = "CYCLES"
+            scene.cycles.samples = 64
+            scene.render.filepath = path
+            bpy.ops.render.render(write_still=True)
+        finally:
+            scene.cycles.samples = old_samples
+            scene.render.engine = old_engine
+            scene.render.filepath = old_path
+            if lab and lab.ACTIVE:
+                lab.ACTIVE.sim.wake()
         self.report({"INFO"}, f"已保存: {path}")
         return {"FINISHED"}
 
@@ -805,6 +829,8 @@ _classes = (CV_PG, CV_OT_turntable, CV_OT_render, CV_OT_sidebar, CV_OT_set_pose,
 
 
 def register():
+    if lab:
+        lab.register()
     for c in _classes:
         try:
             bpy.utils.register_class(c)
@@ -819,9 +845,6 @@ def register():
     except Exception:
         pass
     bpy.app.timers.register(_open_sidebar_once, first_interval=0.8)
-
-
-_UI_RETRIES = [0]
 
 
 def _open_sidebar_once():
@@ -846,7 +869,10 @@ def _open_sidebar_once():
                         pass
                     try:
                         if sp.region_3d:
-                            sp.region_3d.view_perspective = "CAMERA"
+                            if lab:
+                                lab.setup_view(sp)
+                            else:
+                                sp.region_3d.view_perspective = "CAMERA"
                     except Exception:
                         pass
                     try:
@@ -861,11 +887,12 @@ def _open_sidebar_once():
                                 region.active_panel_category = "丝袜展示台"
                             except Exception:
                                 pass
-            print("CV ui state applied (try %d)" % _UI_RETRIES[0])
+            print("CV ui state applied")
     except Exception as e:
         print("CV ui state error:", e)
-    _UI_RETRIES[0] += 1
-    return 2.5 if _UI_RETRIES[0] < 2 else None
+    if lab and not bpy.app.background:
+        bpy.app.timers.register(lab.start, first_interval=0.4)
+    return None
 
 
 def unregister():
