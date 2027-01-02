@@ -62,6 +62,35 @@ class LegSurface:
         delta[:, self.axis] += self.sign * np.maximum(0.0, gap)
 
 
+def separate_ribbons(panels):
+    """Keep the original layer order on the standing outfit, including trim."""
+    left, right = (panels["后飘带." + side] for side in "LR")
+    # Compare horizontal slices, including neighbouring slices for sloped faces.
+    def envelope(points, values):
+        z = np.rint(points[:, 2] * 100).astype(int).clip(0, 149)
+        edge = np.full(150, -1.0)
+        np.maximum.at(edge, z, values)
+        return np.lib.stride_tricks.sliding_window_view(np.pad(edge, 2, constant_values=-1), 5).max(1)
+
+    def smooth_limit(points, amount):
+        # Limit the slope so sparse samples don't crease a single row.
+        height = np.arange(len(amount)) * 0.01
+        ramp = 0.6 * height
+        up = np.maximum.accumulate(amount + ramp) - ramp
+        down = np.maximum.accumulate((amount - ramp)[::-1])[::-1] + ramp
+        return np.interp(points[:, 2], height, np.maximum(up, down))
+
+    overlap = envelope(left, -left[:, 0]) + envelope(right, right[:, 0]) + 0.003
+    for side, sign, ribbon in (("L", 1, left), ("R", -1, right)):
+        ribbon[:, 0] += sign * smooth_limit(ribbon, np.maximum(0, overlap * 0.5))
+        skirt = panels["侧裙摆." + side]
+        # A diagonal separator leaves the central bow free of the outer skirt.
+        limit = envelope(skirt, skirt[:, 1] - sign * skirt[:, 0])
+        rear = smooth_limit(ribbon, envelope(skirt, skirt[:, 1]))
+        diagonal = smooth_limit(ribbon, limit) + sign * ribbon[:, 0]
+        ribbon[:, 1] = np.maximum(ribbon[:, 1], np.minimum(rear, diagonal) + 0.004)
+
+
 def solve_arm(shoulder, elbow, wrist, goal):
     """Analytic two-link IK; preserve the original elbow plane and twist helpers."""
     u, v = elbow - shoulder, wrist - elbow
@@ -302,9 +331,14 @@ class Session:
     def write_sheets(self):
         coords = self.coords.reshape(-1, 3)
         shift = np.asarray(self.shift)
-        for ids, original, sheet, surface in self.sheets.values():
+        panels = {}
+        for name, (ids, original, sheet, surface) in self.sheets.items():
             delta = sheet.offsets(shift)
-            surface.separate(self.posed[ids] + delta, delta)
+            panels[name] = self.posed[ids] + delta
+        separate_ribbons(panels)
+        for name, (ids, original, sheet, surface) in self.sheets.items():
+            delta = panels[name] - self.posed[ids]
+            surface.separate(panels[name], delta)
             coords[ids] = original + delta
         self.key.data.foreach_set("co", self.coords)
         self.body.data.update()

@@ -1,6 +1,7 @@
 """Check the visible cloth/leg meshes and relative hair motion over 300 steps."""
 
 import json
+from itertools import combinations
 import math
 from pathlib import Path
 import sys
@@ -45,6 +46,13 @@ def measure(a):
     t0 = time.perf_counter()
     steps = []
     pair_gaps = {}
+    pairs = list(combinations(parts, 2))
+    ribbon_ids = np.concatenate([parts["后飘带." + side][0] for side in "LR"])
+    edges = np.array([e.vertices[:] for e in m.edges])
+    seam = edges[np.isin(edges, ribbon_ids).sum(axis=1) == 1]
+    def seam_lengths(points):
+        return np.linalg.norm(points[seam[:, 0]] - points[seam[:, 1]], axis=1)
+    original_lengths = seam_lengths(a.posed)
     for i in range(300):
         x = math.sin(i * math.pi / 30) if i < 120 else 0
         if stress and i < 120:
@@ -65,6 +73,12 @@ def measure(a):
         vertices = coords.reshape(-1, 3) - np.array(a.shift)
         if i == 0:
             surface = BVHTree.FromPolygons(vertices[leg_ids], leg_faces)
+        part_trees = {
+            name: BVHTree.FromPolygons(vertices[ids], faces)
+            for name, (ids, faces) in parts.items()
+        }
+        if i == 0:
+            ribbon_start = vertices[ribbon_ids].copy()
         cloth_points = {
             name: sheet.x.copy()
             for name, (_, _, sheet, _) in a.sheets.items()
@@ -76,19 +90,17 @@ def measure(a):
                 tree.insert(Vector(point), index)
             tree.balance()
             trees[name] = tree
-        for left_index, left in enumerate(cloth_points):
-            for right in list(cloth_points)[left_index + 1 :]:
-                closest = min(
-                    trees[right].find(Vector(point))[2]
-                    for point in cloth_points[left]
-                )
-                key = (left, right)
-                pair_gaps[key] = min(pair_gaps.get(key, float("inf")), closest)
+        for left, right in pairs:
+            closest = min(trees[right].find(Vector(point))[2] for point in cloth_points[left])
+            key = (left, right)
+            pair_gaps[key] = min(pair_gaps.get(key, float("inf")), closest)
         turn = Quaternion((0, 0, 1), -a.angle)
         head = a.base["頭"] + a.shift
         steps.append(
             {
                 "wrist_error": error,
+                "seam_extension": float((seam_lengths(vertices) - original_lengths).max(initial=0)),
+                "ribbon_motion": float(np.linalg.norm(vertices[ribbon_ids] - ribbon_start, axis=1).max()),
                 "hair": {name: list(turn @ (a.pb[bones[-1]].tail - head)) for name, bones in lab.HAIR_CHAINS},
                 "cloth": {
                     name: {
@@ -100,11 +112,13 @@ def measure(a):
                         ],
                         "depth": sheet.depth,
                         "contacts": sheet.contacts,
-                        "leg_pairs": len(
-                            surface.overlap(BVHTree.FromPolygons(vertices[parts[name][0]], parts[name][1]))
-                        ),
+                        "leg_pairs": len(surface.overlap(part_trees[name])),
                     }
                     for name, (_, _, sheet, _) in a.sheets.items()
+                },
+                "cloth_pair_faces": {
+                    f"{left}|{right}": len(part_trees[left].overlap(part_trees[right]))
+                    for left, right in pairs
                 },
             }
         )
@@ -119,6 +133,13 @@ def measure(a):
         assert np.isfinite(tip).all() and span > 0.003 and drift < 0.002
     for (left, right), gap in sorted(pair_gaps.items(), key=lambda item: item[1])[:8]:
         print("CLOTH_PAIR_GAP_MM", left, right, round(gap * 1000, 2))
+    for pair in steps[0]["cloth_pair_faces"]:
+        counts = [s["cloth_pair_faces"][pair] for s in steps]
+        if max(counts):
+            print("CLOTH_PAIR_INTERSECTIONS", pair, counts[0], max(counts), np.argmax(counts), np.count_nonzero(counts))
+    for metric in ("ribbon_motion", "seam_extension"):
+        print("CORR", metric, max(s[metric] for s in steps), steps[0][metric])
+    print("CLOTH_PAIR_INTERSECTIONS peak", max(max(s["cloth_pair_faces"].values()) for s in steps))
     for name, (ids, _, sheet, _) in a.sheets.items():
         stats = [s["cloth"][name] for s in steps]
         print(
@@ -142,6 +163,8 @@ def measure(a):
     filename = "motion_expanded_stress.json" if stress else "motion_expanded.json"
     (root / "_work/interaction" / filename).write_text(json.dumps(steps), encoding="utf-8")
     assert max(s["wrist_error"] for s in steps) < 0.01
+    assert max(s["ribbon_motion"] for s in steps) > 0.03
+    assert not any(any(s["cloth_pair_faces"].values()) for s in steps), "cloth panels intersect"
     for name in cloth_faces:
         stats = [s["cloth"][name] for s in steps]
         assert all(
