@@ -770,8 +770,19 @@ def _apply_pose_from_source(src_arm, dst_arm):
 
 
 def retarget_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "recline", "lying"),
-                     prefix="Tifa_", preserve_leg_twist=False):
+                     prefix="Tifa_", preserve_leg_twist=False, bone_map=None, order=None,
+                     extra_parents=None):
+    """Retarget MakeHuman actions onto any humanoid rig.
+
+    bone_map / order default to the canonical Tifa skeleton; other packs (e.g. Momiji's FBX
+    rig) pass their own mapping. extra_parents maps additional destination bones to a source
+    bone used only for their pose transform (no keyframes), so the parent chain stays intact
+    when a rig inserts helper bones such as pelvis / clavicle.
+    """
     scene = bpy.context.scene
+    bmap = bone_map if bone_map is not None else BONE_MAP
+    order = order if order is not None else ORDER
+    extra_parents = extra_parents or {}
     if dst_arm.animation_data is None:
         dst_arm.animation_data_create()
     created = {}
@@ -793,7 +804,8 @@ def retarget_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "re
             scene.frame_set(f)
             bpy.context.view_layer.update()
             s = {}
-            for name in ORDER:
+            src_names = set(order) | set(extra_parents.values())
+            for name in src_names:
                 pb = src_arm.pose.bones.get(name)
                 if pb is None:
                     continue
@@ -815,7 +827,8 @@ def retarget_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "re
         b_rest = {}
         rel_rest_map = {}
         parent_name = {}
-        for tname in BONE_MAP.values():
+        all_targets = {t for t in (set(bmap.values()) | set(extra_parents.keys())) if t}
+        for tname in all_targets:
             b_t = dst_arm.data.bones.get(tname)
             if b_t is None:
                 continue
@@ -838,7 +851,7 @@ def retarget_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "re
             # Align the two rest stances once. A shortest arc directly to
             # an elevated leg is ambiguous near 180 degrees and loses roll.
             src_to_dst = (mw_dst_inv @ src_arm.matrix_world).to_3x3()
-            for name, tname in BONE_MAP.items():
+            for name, tname in bmap.items():
                 if name.startswith(("thigh_", "calf_", "foot_", "ball_")) and tname in rest_dir:
                     bone = src_arm.data.bones.get(name)
                     if bone:
@@ -849,12 +862,27 @@ def retarget_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "re
             s = samples[f]
             pose_arm_mats = {}
             basis_mats = {}
-            for name in ORDER:
-                tname = BONE_MAP[name]
+            seq = [(name, bmap.get(name), True) for name in order if bmap.get(name)]
+            for tname in extra_parents:
+                pn = parent_name.get(tname)
+                idx = next((i for i, e in enumerate(seq) if e[1] == pn), -1)
+                seq.insert(idx + 1 if idx >= 0 else 0, (None, tname, False))
+            for name, tname, keyed in seq:
                 pb_t = dst_arm.pose.bones.get(tname)
-                if pb_t is None or name not in s or tname not in b_rest:
+                if pb_t is None or tname not in b_rest:
                     continue
                 B = b_rest[tname]
+                pn = parent_name.get(tname)
+                if not keyed:
+                    # Helper parent bone: inherit its parent's pose rigidly (identity basis).
+                    if pn is not None and pn in pose_arm_mats:
+                        A_pose = pose_arm_mats[pn] @ rel_rest_map[tname]
+                    else:
+                        A_pose = B
+                    pose_arm_mats[tname] = A_pose
+                    continue
+                if name not in s:
+                    continue
                 if name == "Root":
                     # source world affine delta -> armature-local delta
                     D_world = s[name]["D"]
@@ -882,7 +910,8 @@ def retarget_actions(src_arm, dst_arm, action_names=("idle", "wave", "walk", "re
                     M_basis = local_parent_pose.inverted() @ A_pose
                 else:
                     M_basis = B.inverted() @ A_pose
-                basis_mats[pb_t.name] = M_basis.copy()
+                if keyed:
+                    basis_mats[pb_t.name] = M_basis.copy()
             for bname, mb in basis_mats.items():
                 pb = dst_arm.pose.bones.get(bname)
                 if pb is None:
